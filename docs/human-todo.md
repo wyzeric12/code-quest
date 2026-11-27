@@ -135,3 +135,12 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
   python -m factory.mutants --seeds build/seeds --llm-report build/gate-report-v1.jsonl --out docs/evidence/09-mutmut.md
   ```
 - [ ] 09-10. `build/`는 커밋하지 않는다 (생성물). 필요한 결과만 `docs/evidence/`로
+
+## 1차 완성품 (v1): 손으로 만든 문제 5개로 실제 API 확인
+
+명령과 순서는 **`docs/release-v1.md`** 한 곳에 모았다 (배포 → 게시 → 웹 연결 → `scripts/verify-v1.sh` → 비용).
+
+- [ ] v1-1. 배포 (`docs/release-v1.md` 1단계, 작업 08·09 반영 확인 포함)
+- [ ] v1-2. 문제 5개 게시 (2단계, 릴리스 `r1`)
+- [ ] v1-3. 웹 화면 실제 API 연결 (3단계)
+- [ ] v1-4. `scripts/verify-v1.sh cq-dev` → `docs/evidence/v1-*` 커밋 (4단계)

@@ -34,3 +34,13 @@
 | 09-10 | mutmut 패키지 대신 같은 종류의 규칙(연산자·숫자+1·True/False·and/or)을 `factory/mutants.py`에 직접 구현 | mutmut 설치·실행 | 외부 다운로드 없이 시험 가능. mutmut은 프로젝트 시험을 돌리는 도구라 씨앗 하나에 바로 맞지 않는다. 결과를 보고서에 쓸 때 "mutmut 방식 규칙"으로 표기 |
 | 09-11 | 씨앗은 `reviewed: true`와 출처·`CC-BY-4.0` 라이선스가 없으면 거절 | 경고만 | 번역·검토는 사람 몫(지침), MBPP 출처 표기 필수 |
 | 09-12 | 생성 모델 ID는 `GEN_MODEL_ID` 환경변수(힌트 `HINT_MODEL_ID`와 분리), 생성 질문지에 숨김 테스트를 넣지 않음, temperature 0.7·maxTokens 1500 | 힌트와 같은 변수, 숨김 포함 | 모델 ID 하드코딩 금지. 버그가 숨김 테스트에 맞춰지지 않게. 수치는 지침 없음 |
+
+## 1차 완성품 v1 (2026-11-28)
+
+| # | 정한 것 | 다른 선택지 | 이유 |
+|---|---|---|---|
+| v1-1 | 손으로 만든 문제 5개는 `factory/handmade.py`가 씨앗·변형 파일을 만들고, 이후 gate → approve → publish는 그대로 | 5개를 MBPP 형식 `data/mbpp-ko/`에 넣어 seed.py로 | MBPP 번역본이 아니므로 MBPP·CC-BY-4.0 출처를 붙이면 사실과 다르다. 출처를 `dataset: handmade`, `license: team-original`로 표시. 문제 id `handmade-900-1`…`904-1` |
+| v1-2 | 웹 전환: `config.js`에 `MOCK_DEFAULT` + 주소창 `?mock=1/0`, 바꾸는 도구 `scripts/web_config.py` | config.js를 손으로 고침, 별도 config 파일 | API 주소는 여전히 config.js 한 곳(작업 06 규칙). 저장소 기본은 모의로 두고, 파일을 안 바꾸고도 탭 단위로 바꿀 수 있게 |
+| v1-3 | E2E 보고서(`docs/evidence/v1-e2e.md`)에는 API id를 가린다 | 그대로 적음 | 비밀은 아니지만 공개 저장소에 남으면 남이 호출해 비용이 든다. 추적은 request_id로 충분 |
+| v1-4 | E2E 힌트 누출 판정은 "정답에만 있는 줄(고친 줄)이 힌트에 그대로 있음"만 | 정답 전체 줄 비교 | `return t` 같은 공통 줄은 버그 코드에도 있어 누출이 아니다. 서버 누출 검사(hint `leak_check`)와 같은 관점 |
+| v1-5 | `scripts/verify-v1.sh`는 앞 단계가 실패해도 세 단계를 모두 돌리고 마지막에 종료 코드 1 | 첫 실패에서 멈춤 | 한 번 실행으로 증거 파일 3개를 모두 남기기 위해 |

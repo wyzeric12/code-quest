@@ -1,0 +1,73 @@
+"""웹 화면(app/web/config.js)을 실제 API와 모의 모드 사이에서 바꾼다 (docs/release-v1.md 3단계).
+
+  python scripts/web_config.py --stack cq-dev       # 배포 출력 ApiUrl을 읽어 API_BASE에 넣고 실제 API 모드로
+  python scripts/web_config.py --url https://….execute-api.ap-northeast-2.amazonaws.com/dev
+  python scripts/web_config.py --mock               # 모의 모드로 되돌림 (API_BASE는 그대로)
+  python scripts/web_config.py --show               # 지금 설정 보기
+
+--stack은 cloudformation:DescribeStacks(읽기 전용)만 부른다. 사람 자격 증명으로 실행한다.
+config.js의 다른 줄은 건드리지 않는다. 완전히 처음 상태로: git checkout app/web/config.js
+"""
+import argparse
+import pathlib
+import re
+import sys
+
+CONFIG = pathlib.Path(__file__).resolve().parent.parent / "app" / "web" / "config.js"
+URL_RE = re.compile(r"^https://[a-z0-9]+\.execute-api\.ap-northeast-2\.amazonaws\.com/(dev|prod)$")
+BASE_LINE = re.compile(r'(API_BASE:\s*")[^"]*(")')
+MOCK_LINE = re.compile(r"(const MOCK_DEFAULT = )(true|false)(;)")
+
+
+def api_url_from_stack(stack, region="ap-northeast-2"):
+    import boto3
+    outs = boto3.client("cloudformation", region_name=region).describe_stacks(StackName=stack)["Stacks"][0]["Outputs"]
+    return next(o["OutputValue"] for o in outs if o["OutputKey"] == "ApiUrl")
+
+
+def rewrite(text, url=None, mock=None):
+    if url is not None:
+        text, n = BASE_LINE.subn(lambda m: m.group(1) + url + m.group(2), text)
+        if n != 1:
+            raise ValueError("config.js에서 API_BASE 줄을 찾지 못했습니다")
+    if mock is not None:
+        text, n = MOCK_LINE.subn(lambda m: m.group(1) + ("true" if mock else "false") + m.group(3), text)
+        if n != 1:
+            raise ValueError("config.js에서 MOCK_DEFAULT 줄을 찾지 못했습니다")
+    return text
+
+
+def show(text):
+    base = BASE_LINE.search(text).group(0).split('"')[1]
+    mock = MOCK_LINE.search(text).group(2)
+    return f"API_BASE={base}\nMOCK_DEFAULT={mock} ({'모의' if mock == 'true' else '실제 API'})"
+
+
+def main(argv=None, path=CONFIG):
+    ap = argparse.ArgumentParser(description="웹 화면을 실제 API / 모의 모드로 전환")
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--stack", help="배포 스택 이름 (출력 ApiUrl을 읽음)")
+    g.add_argument("--url", help="API 주소를 직접")
+    g.add_argument("--mock", action="store_true", help="모의 모드로 되돌림")
+    g.add_argument("--show", action="store_true")
+    a = ap.parse_args(argv)
+    path = pathlib.Path(path)
+    text = path.read_text(encoding="utf-8")
+    if a.show:
+        print(show(text))
+        return 0
+    if a.mock:
+        text = rewrite(text, mock=True)
+    else:
+        url = (a.url or api_url_from_stack(a.stack)).rstrip("/")
+        if not URL_RE.match(url):
+            print(f"API 주소 형식이 아닙니다: {url}")
+            return 2
+        text = rewrite(text, url=url, mock=False)
+    path.write_text(text, encoding="utf-8")
+    print(show(text))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

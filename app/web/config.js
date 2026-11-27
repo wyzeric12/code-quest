@@ -1,7 +1,13 @@
 // API 주소는 이 파일 한 곳에서만 정한다.
-// 배포 후: sam deploy 출력의 ApiUrl 값으로 API_BASE를 바꾸고 MOCK을 false로.
-// 로컬 확인: MOCK을 true로 두면 mock/ 폴더의 JSON 응답 파일로 동작한다 (서버 불필요).
+// 실제 API로: python scripts/web_config.py --stack cq-dev   (배포 출력 ApiUrl을 API_BASE에 넣고 MOCK_DEFAULT=false)
+// 모의로 되돌리기: python scripts/web_config.py --mock        (주소는 그대로 두고 MOCK_DEFAULT=true)
+// 파일을 안 바꾸고 잠깐 바꾸기: 주소 뒤에 ?mock=1 (모의) 또는 ?mock=0 (실제 API). 예: http://localhost:8000/?mock=1#/stages
+// 모의 모드는 mock/ 폴더의 JSON 응답 파일로 동작한다 (서버 불필요).
+const MOCK_DEFAULT = true;
+
+const query = new URLSearchParams(globalThis.location ? globalThis.location.search : "");
+
 export const CONFIG = {
   API_BASE: "https://YOUR_API_ID.execute-api.ap-northeast-2.amazonaws.com/dev",
-  MOCK: true,
+  MOCK: query.has("mock") ? query.get("mock") !== "0" : MOCK_DEFAULT,
 };
