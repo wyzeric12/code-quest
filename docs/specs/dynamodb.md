@@ -1,6 +1,6 @@
-# DynamoDB 테이블 명세 (초안 — 팀 확인 필요)
+# DynamoDB 테이블 명세
 
-> 이 문서는 2026-11-24에 기획서와 프로토타입을 바탕으로 만든 **초안**이다. 팀이 검토하고 맨 위의 "초안" 표시를 지우면 확정이다.
+> 2026-11-27 팀 확정. 맨 아래 "확정된 결정"을 함께 본다.
 > 모든 테이블은 온디맨드 과금, 서울 리전. 테이블 이름 앞에 스택 이름을 붙인다 (예: `cq-dev-Problems`).
 
 ## Problems — 문제 목록과 상태
@@ -34,7 +34,7 @@
 | `flags` | L | `HARDCODED_INPUT`, `REWRITTEN(n)` |
 | `hint`, `hint_source`, `model_version`, `error` | S | |
 | `score` | N | 통과했을 때만 |
-| `code_sha256` | S | 코드 원문은 S3 submissions/에만 |
+| `code_sha256` | S | 코드 원문은 S3 submissions/에만 (30일 보관) |
 
 - **GSI `player-index`:** PK `player_id`, SK `created_at`. 기록 화면(내 제출 목록)용.
 - 쓰기는 `ConditionExpression: attribute_not_exists(request_id)`. Progress 갱신과 **한 트랜잭션(TransactWriteItems)**으로 묶어 재시도 때 두 번 세지 않게 한다.
@@ -64,11 +64,11 @@
 | `count` | N | 사용 횟수 (QUOTA 항목) |
 | `expires_at` | N | TTL 속성 (epoch 초). HINT 7일, QUOTA 2일 |
 
-- 하루 한도는 원자적으로: `UpdateItem ADD count :1` + `ConditionExpression: attribute_not_exists(count) OR count < :limit`. 조건 실패면 `HINT_QUOTA`.
+- 하루 한도는 `player_id`별 30회. 원자적으로: `UpdateItem ADD count :1` + `ConditionExpression: attribute_not_exists(count) OR count < :limit`. 조건 실패면 `HINT_QUOTA`.
 - 누출 검사를 통과한 힌트만 저장한다.
 
-## 팀이 정해야 할 것
+## 확정된 결정 (2026-11-27)
 
-- [ ] 하루 힌트 한도 30회가 적당한가
-- [ ] 제출 코드 S3 보관 기간 30일
-- [ ] Problems의 풀이율을 실시간으로 올릴지, 하루 1회 집계할지 (초안은 하루 1회)
+- 하루 힌트 한도: **30회, `player_id`별** (QUOTA 항목 키가 `QUOTA#{player_id}#{yyyy-mm-dd}`).
+- 제출 코드 S3 `submissions/` 보관: **30일** (S3 수명 주기 규칙으로 삭제).
+- Problems의 풀이율(`attempts`, `solved`): **하루 1회 집계** 스크립트가 갱신한다. 기록 Lambda는 Problems에 쓰지 않는다.
