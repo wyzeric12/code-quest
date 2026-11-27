@@ -1,0 +1,25 @@
+{
+  "request_id": "(제출마다 바뀜)",
+  "problem_version": "problems/v3",
+  "latency_ms": {
+    "grade": 46.8,
+    "hint": 1480.0,
+    "total": 1612.0
+  },
+  "model_version": "global.anthropic.claude-haiku-4-5-20251001-v1:0 / hint-v2",
+  "passed": false,
+  "status": "FAILED_TESTS",
+  "tests": {
+    "passed": 4,
+    "total": 5
+  },
+  "failed_public": [],
+  "hidden": {
+    "passed": 2,
+    "total": 3
+  },
+  "score": null,
+  "stars": 0,
+  "error": null,
+  "hint": "공개 테스트는 통과했어요. 리스트의 첫 원소가 짝수인 경우도 생각해 보세요."
+}

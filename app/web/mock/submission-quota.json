@@ -1,0 +1,38 @@
+{
+  "request_id": "(제출마다 바뀜)",
+  "problem_version": "problems/v3",
+  "latency_ms": {
+    "grade": 46.8,
+    "hint": 1480.0,
+    "total": 1612.0
+  },
+  "model_version": "global.anthropic.claude-haiku-4-5-20251001-v1:0 / hint-v2",
+  "passed": false,
+  "status": "FAILED_TESTS",
+  "tests": {
+    "passed": 1,
+    "total": 5
+  },
+  "failed_public": [
+    {
+      "args": [
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "expected": 6,
+      "actual": 2
+    }
+  ],
+  "hidden": {
+    "passed": 0,
+    "total": 3
+  },
+  "score": null,
+  "stars": 0,
+  "error": "HINT_QUOTA",
+  "hint": null
+}

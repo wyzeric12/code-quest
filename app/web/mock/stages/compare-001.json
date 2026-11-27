@@ -1,0 +1,31 @@
+{
+  "request_id": "r-mock-0003",
+  "problem_id": "compare-001",
+  "problem_version": "problems/v3",
+  "title": "양수 세기",
+  "description": "정수 리스트에서 0보다 큰 수의 개수를 반환하세요.",
+  "func": "count_positive",
+  "buggy_code": "def count_positive(nums):\n    c = 0\n    for x in nums:\n        if x >= 0:\n            c += 1\n    return c\n",
+  "bug_type": "wrong_operator",
+  "public_tests": [
+    {
+      "args": [
+        [
+          1,
+          -2,
+          3
+        ]
+      ],
+      "expected": 2
+    },
+    {
+      "args": [
+        [
+          0,
+          0
+        ]
+      ],
+      "expected": 0
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "request_id": "r-mock-0002",
+  "stages": [
+    {
+      "problem_id": "boundary-012",
+      "title": "짝수만 더하기",
+      "bug_type": "off_by_one",
+      "difficulty": 2,
+      "stars": 2
+    },
+    {
+      "problem_id": "compare-001",
+      "title": "양수 세기",
+      "bug_type": "wrong_operator",
+      "difficulty": 1,
+      "stars": 0
+    },
+    {
+      "problem_id": "product-003",
+      "title": "모두 곱하기",
+      "bug_type": "wrong_init",
+      "difficulty": 1,
+      "stars": 0
+    }
+  ],
+  "recommended": [
+    "compare-001"
+  ]
+}

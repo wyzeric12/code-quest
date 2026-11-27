@@ -1,0 +1,29 @@
+{
+  "request_id": "r-mock-0003",
+  "problem_id": "boundary-012",
+  "problem_version": "problems/v3",
+  "title": "짝수만 더하기",
+  "description": "정수 리스트에서 짝수의 합을 반환하세요.",
+  "func": "sum_even",
+  "buggy_code": "def sum_even(nums):\n    t = 0\n    for i in range(len(nums) - 1):\n        if nums[i] % 2 == 0:\n            t += nums[i]\n    return t\n",
+  "bug_type": "off_by_one",
+  "public_tests": [
+    {
+      "args": [
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "expected": 6
+    },
+    {
+      "args": [
+        []
+      ],
+      "expected": 0
+    }
+  ]
+}

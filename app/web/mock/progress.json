@@ -1,0 +1,28 @@
+{
+  "request_id": "r-mock-0011",
+  "nickname": "(내 닉네임)",
+  "problems": [
+    {
+      "problem_id": "boundary-012",
+      "best": 85,
+      "stars": 2,
+      "attempts": 3
+    },
+    {
+      "problem_id": "compare-001",
+      "best": null,
+      "stars": 0,
+      "attempts": 2
+    }
+  ],
+  "weak_types": [
+    {
+      "bug_type": "wrong_operator",
+      "wrong_rate": 1.0
+    },
+    {
+      "bug_type": "off_by_one",
+      "wrong_rate": 0.67
+    }
+  ]
+}

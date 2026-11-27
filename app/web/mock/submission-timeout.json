@@ -1,0 +1,25 @@
+{
+  "request_id": "(제출마다 바뀜)",
+  "problem_version": "problems/v3",
+  "latency_ms": {
+    "grade": 46.8,
+    "hint": 1480.0,
+    "total": 1612.0
+  },
+  "model_version": null,
+  "passed": false,
+  "status": "SANDBOX_TIMEOUT",
+  "tests": {
+    "passed": 0,
+    "total": 5
+  },
+  "failed_public": [],
+  "hidden": {
+    "passed": 0,
+    "total": 3
+  },
+  "score": null,
+  "stars": 0,
+  "error": null,
+  "hint": "반복문이나 재귀가 끝나는 조건이 있는지 확인해 보세요."
+}

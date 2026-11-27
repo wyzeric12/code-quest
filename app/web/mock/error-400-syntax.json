@@ -1,0 +1,6 @@
+{
+  "request_id": "r-mock-0004",
+  "passed": false,
+  "error": "SYNTAX_ERROR",
+  "detail": "2행: expected ':'"
+}

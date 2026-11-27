@@ -1,0 +1,29 @@
+{
+  "request_id": "r-mock-0003",
+  "problem_id": "product-003",
+  "problem_version": "problems/v3",
+  "title": "모두 곱하기",
+  "description": "정수 리스트의 모든 원소를 곱한 값을 반환하세요. 빈 리스트는 1입니다.",
+  "func": "product",
+  "buggy_code": "def product(nums):\n    p = 0\n    for x in nums:\n        p *= x\n    return p\n",
+  "bug_type": "wrong_init",
+  "public_tests": [
+    {
+      "args": [
+        [
+          2,
+          3
+        ]
+      ],
+      "expected": 6
+    },
+    {
+      "args": [
+        [
+          5
+        ]
+      ],
+      "expected": 5
+    }
+  ]
+}

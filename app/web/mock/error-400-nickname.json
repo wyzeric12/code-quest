@@ -1,0 +1,5 @@
+{
+  "request_id": "r-mock-0006",
+  "error": "INVALID_NICKNAME",
+  "detail": "2~12자, 한글·영문·숫자·밑줄"
+}

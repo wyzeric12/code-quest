@@ -1,0 +1,25 @@
+{
+  "request_id": "(제출마다 바뀜)",
+  "problem_version": "problems/v3",
+  "latency_ms": {
+    "grade": 2.2,
+    "hint": null,
+    "total": 120.0
+  },
+  "model_version": null,
+  "passed": true,
+  "status": "PASSED",
+  "tests": {
+    "passed": 5,
+    "total": 5
+  },
+  "failed_public": [],
+  "hidden": {
+    "passed": 3,
+    "total": 3
+  },
+  "hint": null,
+  "score": 85,
+  "stars": 2,
+  "error": null
+}
