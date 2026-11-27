@@ -5,6 +5,7 @@
 채점·힌트·기록을 직접 하지 않는다.
 """
 import json
+import os
 import re
 import time
 import uuid
@@ -17,7 +18,10 @@ HTTP = {"PASSED": 200, "FAILED_TESTS": 200, "SANDBOX_TIMEOUT": 200, "MEMORY_LIMI
 
 
 def _resp(code, body):
-    return {"statusCode": code, "headers": {"Content-Type": "application/json"},
+    # Lambda 프록시 통합에서는 CORS 헤더를 Lambda가 붙여야 한다 (허용 주소는 템플릿의 AllowedOrigin)
+    return {"statusCode": code,
+            "headers": {"Content-Type": "application/json",
+                        "Access-Control-Allow-Origin": os.environ.get("ALLOWED_ORIGIN", "*")},
             "body": json.dumps(body, ensure_ascii=False)}
 
 

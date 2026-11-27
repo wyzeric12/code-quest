@@ -1,0 +1,586 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >-
+  코드 퀘스트 스택. Lambda 5개(조회·접수·채점·힌트·기록), Step Functions Express, REST API,
+  DynamoDB 4개, S3 버킷 1개, 채점용 격리 VPC(인터넷·NAT 없음). 권한은 docs/plan.md 7장 표를 따른다.
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [dev, prod]
+    Default: dev
+  HintModelId:
+    Type: String
+    Description: >-
+      힌트용 Bedrock 추론 프로필 ID (예: global.anthropic.claude-haiku-4-5-20251001-v1:0).
+      '접두사.제공자.모델' 형식이어야 한다. 권한은 이 프로필과 그 기반 모델에만 준다.
+    AllowedPattern: "^[a-z]+\\.[a-z0-9-]+\\.[A-Za-z0-9:-]+$"
+  ReleaseId:
+    Type: String
+    Default: r1
+    Description: 접수 Lambda가 읽을 릴리스 매니페스트 (S3 releases/{ReleaseId}/manifest.json)
+  AllowedOrigin:
+    Type: String
+    Default: "*"
+    Description: CORS 허용 주소. 웹 화면 주소가 정해지면 그 주소로 좁힌다.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Architectures: [arm64]
+    CodeUri: ../app
+    Environment:
+      Variables:
+        STAGE: !Ref Stage
+
+Resources:
+  # ------------------------------------------------------------------ 저장소
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration: { Status: Enabled }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          # 제출 코드 원문은 30일 보관 (docs/specs/dynamodb.md 확정 결정). 버전 관리 중이므로 이전 버전도 지운다.
+          - Id: submissions-30d
+            Status: Enabled
+            Prefix: submissions/
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration: { NoncurrentDays: 1 }
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 }
+          - Id: submissions-delete-markers
+            Status: Enabled
+            Prefix: submissions/
+            ExpiredObjectDeleteMarker: true
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt Bucket.Arn, !Sub "${Bucket.Arn}/*"]
+            Condition: { Bool: { "aws:SecureTransport": "false" } }
+
+  ProblemsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Problems"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: problem_id, AttributeType: S }
+        - { AttributeName: status, AttributeType: S }
+      KeySchema: [{ AttributeName: problem_id, KeyType: HASH }]
+      GlobalSecondaryIndexes:
+        - IndexName: status-index
+          KeySchema:
+            - { AttributeName: status, KeyType: HASH }
+            - { AttributeName: problem_id, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  SubmissionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Submissions"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: request_id, AttributeType: S }
+        - { AttributeName: player_id, AttributeType: S }
+        - { AttributeName: created_at, AttributeType: S }
+      KeySchema: [{ AttributeName: request_id, KeyType: HASH }]
+      GlobalSecondaryIndexes:
+        - IndexName: player-index
+          KeySchema:
+            - { AttributeName: player_id, KeyType: HASH }
+            - { AttributeName: created_at, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+
+  ProgressTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Progress"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: player_id, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: player_id, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+
+  HintCacheTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-HintCache"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }]
+      TimeToLiveSpecification: { AttributeName: expires_at, Enabled: true }
+
+  # ------------------------------------------------------------------ 채점용 격리 네트워크
+  # 인터넷 게이트웨이·NAT·VPC 엔드포인트가 없다. 채점 Lambda는 밖으로 나갈 길이 전혀 없다.
+  GraderVpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: false
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-grader" }]
+
+  GraderSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref GraderVpc
+      CidrBlock: 10.20.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-grader-a" }]
+
+  GraderSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref GraderVpc
+      CidrBlock: 10.20.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-grader-b" }]
+
+  GraderRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref GraderVpc
+      Tags: [{ Key: Name, Value: !Sub "${AWS::StackName}-grader-private" }]
+
+  GraderSubnetARoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref GraderSubnetA, RouteTableId: !Ref GraderRouteTable }
+
+  GraderSubnetBRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref GraderSubnetB, RouteTableId: !Ref GraderRouteTable }
+
+  GraderSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: grader - no inbound, no outbound
+      VpcId: !Ref GraderVpc
+      # 규칙을 하나도 안 적으면 CloudFormation이 "전체 허용" 아웃바운드를 넣는다.
+      # 갈 수 없는 주소(루프백) 한 줄만 적어 기본 규칙을 없앤다.
+      SecurityGroupEgress:
+        - { IpProtocol: "-1", CidrIp: 127.0.0.1/32, Description: block all egress }
+
+  # ------------------------------------------------------------------ 로그 그룹 (함수별 권한을 여기에만 준다)
+  QueryLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-query", RetentionInDays: 14 }
+  IntakeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-intake", RetentionInDays: 14 }
+  GraderLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-grader", RetentionInDays: 14 }
+  HintLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-hint", RetentionInDays: 14 }
+  RecordLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-record", RetentionInDays: 14 }
+  StateMachineLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/vendedlogs/states/${AWS::StackName}-submission", RetentionInDays: 14 }
+
+  # ------------------------------------------------------------------ 역할 (함수마다 하나)
+  QueryRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: query
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt QueryLogGroup.Arn
+              - Sid: ReadTables
+                Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: [!GetAtt ProblemsTable.Arn, !GetAtt SubmissionsTable.Arn]
+              - Sid: QueryTables
+                Effect: Allow
+                Action: dynamodb:Query
+                Resource: [!Sub "${ProblemsTable.Arn}/index/status-index", !GetAtt ProgressTable.Arn]
+              - Sid: ReadProblems
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${Bucket.Arn}/problems/*"
+
+  IntakeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: intake
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt IntakeLogGroup.Arn
+              - Sid: ReadReleaseAndProblems
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: [!Sub "${Bucket.Arn}/releases/*", !Sub "${Bucket.Arn}/problems/*"]
+              - Sid: SaveSubmittedCode
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${Bucket.Arn}/submissions/*"
+              - Sid: StartSubmissionFlow
+                Effect: Allow
+                Action: states:StartSyncExecution
+                Resource: !Ref SubmissionStateMachine
+              # POST /players: PROFILE 항목 생성만. 쓸 수 있는 속성을 PROFILE 속성으로 묶어
+              # 진행도(attempts·best 등)는 쓸 수 없게 한다. sk=PROFILE 제한은 IAM으로 못 걸어 코드의 조건식이 맡는다.
+              - Sid: CreateProfile
+                Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt ProgressTable.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:Attributes: [player_id, sk, nickname, updated_at]
+
+  GraderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: grader
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt GraderLogGroup.Arn
+              # VPC 안 Lambda의 네트워크 인터페이스 관리. AWS가 리소스 단위 제한을 지원하지 않아 "*"가 필요하다
+              # (AWS 관리형 정책 AWSLambdaVPCAccessExecutionRole과 같은 범위).
+              - Sid: VpcNetworkInterfaces
+                Effect: Allow
+                Action:
+                  - ec2:CreateNetworkInterface
+                  - ec2:DescribeNetworkInterfaces
+                  - ec2:DescribeSubnets
+                  - ec2:DeleteNetworkInterface
+                  - ec2:AssignPrivateIpAddresses
+                  - ec2:UnassignPrivateIpAddresses
+                Resource: "*"
+
+  HintRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: hint
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt HintLogGroup.Arn
+              - Sid: HintCacheAndQuota
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+                Resource: !GetAtt HintCacheTable.Arn
+              - Sid: ReadReference
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${Bucket.Arn}/seeds/*"
+              - Sid: InvokeHintProfile
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${HintModelId}"
+              # 추론 프로필이 실제로 부르는 기반 모델. 이 프로필을 거칠 때만 허용한다.
+              # global 프로필은 여러 리전(및 리전 없는 ARN)으로 보낼 수 있어 리전은 비운다.
+              - Sid: InvokeHintFoundationModelViaProfile
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub
+                    - "arn:${AWS::Partition}:bedrock:*::foundation-model/${Base}"
+                    - Base: !Join [".", [!Select [1, !Split [".", !Ref HintModelId]], !Select [2, !Split [".", !Ref HintModelId]]]]
+                  - !Sub
+                    - "arn:${AWS::Partition}:bedrock:::foundation-model/${Base}"
+                    - Base: !Join [".", [!Select [1, !Split [".", !Ref HintModelId]], !Select [2, !Split [".", !Ref HintModelId]]]]
+                Condition:
+                  StringEquals:
+                    bedrock:InferenceProfileArn: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${HintModelId}"
+
+  RecordRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: record
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt RecordLogGroup.Arn
+              # TransactWriteItems는 항목마다 PutItem 권한으로 검사된다
+              - Sid: SubmissionsAndProgress
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: [!GetAtt SubmissionsTable.Arn, !GetAtt ProgressTable.Arn]
+
+  StateMachineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: states.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: submission
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: InvokeStepLambdas
+                Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt GraderFunction.Arn
+                  - !GetAtt HintFunction.Arn
+                  - !GetAtt RecordFunction.Arn
+                  - !Sub "${GraderFunction.Arn}:*"
+                  - !Sub "${HintFunction.Arn}:*"
+                  - !Sub "${RecordFunction.Arn}:*"
+              # Step Functions 로그 전송 설정. CloudWatch Logs가 이 API들에 리소스 단위 제한을 지원하지 않아 "*"가 필요하다.
+              - Sid: LogDelivery
+                Effect: Allow
+                Action:
+                  - logs:CreateLogDelivery
+                  - logs:GetLogDelivery
+                  - logs:UpdateLogDelivery
+                  - logs:DeleteLogDelivery
+                  - logs:ListLogDeliveries
+                  - logs:PutResourcePolicy
+                  - logs:DescribeResourcePolicies
+                  - logs:DescribeLogGroups
+                Resource: "*"
+
+  # ------------------------------------------------------------------ Lambda 5개 (설정은 docs/plan.md 4.2 표)
+  QueryFunction:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile }
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-query"
+      Handler: app.query.handler.lambda_handler
+      Role: !GetAtt QueryRole.Arn
+      MemorySize: 256
+      Timeout: 3
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          PROBLEMS_TABLE: !Ref ProblemsTable
+          SUBMISSIONS_TABLE: !Ref SubmissionsTable
+          PROGRESS_TABLE: !Ref ProgressTable
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+      Events:
+        Stages: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /stages, Method: GET } }
+        Stage: { Type: Api, Properties: { RestApiId: !Ref Api, Path: "/stages/{id}", Method: GET } }
+        Submission: { Type: Api, Properties: { RestApiId: !Ref Api, Path: "/submissions/{request_id}", Method: GET } }
+        Progress: { Type: Api, Properties: { RestApiId: !Ref Api, Path: "/progress/{player_id}", Method: GET } }
+
+  IntakeFunction:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile }
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-intake"
+      Handler: app.intake.handler.lambda_handler
+      Role: !GetAtt IntakeRole.Arn
+      MemorySize: 256
+      Timeout: 20
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          RELEASE_ID: !Ref ReleaseId
+          STATE_MACHINE_ARN: !Ref SubmissionStateMachine
+          PROGRESS_TABLE: !Ref ProgressTable
+          ALLOWED_ORIGIN: !Ref AllowedOrigin
+      Events:
+        Submit:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /submissions
+            Method: POST
+            RequestModel: { Model: SubmissionRequest, Required: true, ValidateBody: true }
+        Players:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /players
+            Method: POST
+            RequestModel: { Model: PlayerRequest, Required: true, ValidateBody: true }
+
+  GraderFunction:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile }
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-grader"
+      Handler: app.grader.handler.lambda_handler
+      Role: !GetAtt GraderRole.Arn
+      MemorySize: 1024
+      Timeout: 15
+      VpcConfig:
+        SubnetIds: [!Ref GraderSubnetA, !Ref GraderSubnetB]
+        SecurityGroupIds: [!Ref GraderSecurityGroup]
+
+  HintFunction:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile }
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-hint"
+      Handler: app.hint.handler.lambda_handler
+      Role: !GetAtt HintRole.Arn
+      MemorySize: 256
+      Timeout: 10
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          HINT_CACHE_TABLE: !Ref HintCacheTable
+          HINT_MODEL_ID: !Ref HintModelId
+
+  RecordFunction:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile }
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-record"
+      Handler: app.record.handler.lambda_handler
+      Role: !GetAtt RecordRole.Arn
+      MemorySize: 256
+      Timeout: 5
+      Environment:
+        Variables:
+          SUBMISSIONS_TABLE: !Ref SubmissionsTable
+          PROGRESS_TABLE: !Ref ProgressTable
+
+  # ------------------------------------------------------------------ 제출 처리 흐름
+  SubmissionStateMachine:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Name: !Sub "${AWS::StackName}-submission"
+      Type: EXPRESS
+      DefinitionUri: ../statemachine/submission.asl.json
+      DefinitionSubstitutions:
+        GraderFunctionArn: !GetAtt GraderFunction.Arn
+        HintFunctionArn: !GetAtt HintFunction.Arn
+        RecordFunctionArn: !GetAtt RecordFunction.Arn
+      Role: !GetAtt StateMachineRole.Arn
+      Logging:
+        Level: ALL
+        # 실행 입력·출력에는 학생 코드와 숨김 테스트가 있다. 로그에는 상태 전이만 남긴다.
+        IncludeExecutionData: false
+        Destinations:
+          - CloudWatchLogsLogGroup: { LogGroupArn: !GetAtt StateMachineLogGroup.Arn }
+
+  # ------------------------------------------------------------------ HTTP 입구
+  Api:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: !Sub "${AWS::StackName}-api"
+      StageName: !Ref Stage
+      EndpointConfiguration: { Type: REGIONAL }
+      MethodSettings:
+        - { ResourcePath: "/*", HttpMethod: "*", ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 }
+      Cors:
+        AllowOrigin: !Sub "'${AllowedOrigin}'"
+        AllowMethods: "'GET,POST,OPTIONS'"
+        AllowHeaders: "'Content-Type'"
+        MaxAge: "'600'"
+      GatewayResponses:
+        # 스키마 검사 실패·스로틀링도 우리 오류 형식(openapi Error)으로
+        BAD_REQUEST_BODY:
+          StatusCode: "400"
+          ResponseParameters:
+            Headers: { Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'" }
+          ResponseTemplates:
+            application/json: '{"request_id": "$context.requestId", "error": "BAD_REQUEST", "detail": "$context.error.validationErrorString"}'
+        THROTTLED:
+          StatusCode: "429"
+          ResponseParameters:
+            Headers: { Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'" }
+          ResponseTemplates:
+            application/json: '{"request_id": "$context.requestId", "error": "RATE_LIMITED"}'
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers: { Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'" }
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers: { Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'" }
+      # 요청 크기 제한: REST API에는 본문 크기 설정이 없어 필드 길이로 막는다.
+      # code 2,000자(CODE_TOO_LONG)·닉네임 규칙(INVALID_NICKNAME)은 접수 Lambda가 명세의 오류 코드로 답하도록
+      # 여기서는 그보다 넉넉한 상한만 둔다.
+      Models:
+        SubmissionRequest:
+          type: object
+          required: [player_id, stage_id, code]
+          additionalProperties: false
+          properties:
+            player_id: { type: string, maxLength: 64 }
+            stage_id: { type: string, maxLength: 64 }
+            code: { type: string, maxLength: 8000 }
+            options:
+              type: object
+              additionalProperties: false
+              properties:
+                hint_level: { type: integer }
+        PlayerRequest:
+          type: object
+          required: [nickname]
+          additionalProperties: false
+          properties:
+            nickname: { type: string, maxLength: 64 }
+
+Outputs:
+  ApiUrl:
+    Description: API 주소
+    Value: !Sub "https://${Api}.execute-api.${AWS::Region}.amazonaws.com/${Stage}"
+  GraderFunctionName:
+    Description: 채점 함수 이름 (스모크 시험 python -m tests.smoke 에 넘긴다)
+    Value: !Ref GraderFunction
+  StateMachineArn:
+    Description: 제출 처리 상태 머신
+    Value: !Ref SubmissionStateMachine
+  BucketName:
+    Description: 문제·씨앗·릴리스·제출 코드 버킷
+    Value: !Ref Bucket

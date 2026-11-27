@@ -5,6 +5,7 @@
 버그 줄 번호, 코드 해시는 저장돼 있어도 응답에 넣지 않는다.
 """
 import json
+import os
 import uuid
 
 from app.common.scoring import stars_of
@@ -13,7 +14,10 @@ RECOMMEND_MAX = 3
 
 
 def _resp(code, body):
-    return {"statusCode": code, "headers": {"Content-Type": "application/json"},
+    # Lambda 프록시 통합에서는 CORS 헤더를 Lambda가 붙여야 한다 (허용 주소는 템플릿의 AllowedOrigin)
+    return {"statusCode": code,
+            "headers": {"Content-Type": "application/json",
+                        "Access-Control-Allow-Origin": os.environ.get("ALLOWED_ORIGIN", "*")},
             "body": json.dumps(body, ensure_ascii=False)}
 
 
