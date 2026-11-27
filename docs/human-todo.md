@@ -1,0 +1,89 @@
+# 사람이 할 일 (에이전트가 실행하지 않는 것)
+
+에이전트 세션에는 AWS·GitHub 자격 증명이 없다. 아래는 사람이 콘솔·CLI로 할 일을 작업 순서대로 모은 것이다.
+각 항목은 끝나면 `- [x]`로 바꾸고, 결과(캡처·출력)는 `docs/evidence/`에 둔다.
+
+## 작업 07: GitHub Actions + OIDC
+
+상세 근거: `infra/oidc/README.md`(신뢰 정책 파일 설명, 배포 역할 권한 범위), `.github/workflows/deploy.yml`.
+
+- [ ] 07-1. GitHub OIDC sub 형식 변경
+- [ ] 07-2. AWS GitHub OIDC 공급자
+- [ ] 07-3. AWS 배포 역할 2개 (신뢰 정책 + 권한 정책)
+- [ ] 07-4. GitHub environment·시크릿·변수
+- [ ] 07-5. main push 후 첫 실행 확인
+
+### 07-1. GitHub: OIDC 토큰의 sub 형식 바꾸기 (저장소 단위, 한 번)
+
+기본 형식은 `environment:`가 붙으면 브랜치가 빠진다. `repo`·`context`·`ref`를 모두 넣어
+신뢰 정책 하나로 "이 저장소 + 이 환경 + main 브랜치"를 함께 묶는다.
+
+```bash
+gh api -X PUT repos/wyzeric12/code-quest/actions/oidc/customization/sub \
+  -F use_default=false \
+  -f 'include_claim_keys[]=repo' -f 'include_claim_keys[]=context' -f 'include_claim_keys[]=ref'
+gh api repos/wyzeric12/code-quest/actions/oidc/customization/sub     # 확인
+```
+
+바뀐 뒤 토큰의 sub: `repo:wyzeric12/code-quest:environment:dev:ref:refs/heads/main` (prod는 `environment:prod`).
+
+### 07-2. AWS: GitHub OIDC 공급자 (계정 단위, 한 번)
+
+IAM 콘솔 › 자격 증명 공급자 › 공급자 추가 › OpenID Connect
+
+| 항목 | 값 |
+|---|---|
+| 공급자 URL | `https://token.actions.githubusercontent.com` |
+| 대상(audience) | `sts.amazonaws.com` |
+
+### 07-3. AWS: 배포 역할 2개
+
+| 역할 이름(예) | 신뢰 정책 | 배포 대상 |
+|---|---|---|
+| `cq-gha-deploy-dev` | `trust-dev.json` | 스택 `cq-dev` |
+| `cq-gha-deploy-prod` | `trust-prod.json` | 스택 `cq-prod` |
+
+```bash
+cd infra/oidc
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+for e in dev prod; do
+  sed "s/ACCOUNT_ID/$ACCOUNT_ID/" trust-$e.json > /tmp/trust-$e.json      # 저장소 파일은 그대로 둔다
+  aws iam create-role --role-name cq-gha-deploy-$e --assume-role-policy-document file:///tmp/trust-$e.json \
+    --max-session-duration 3600
+done
+```
+
+#### 권한 정책
+
+권한 범위 표는 `infra/oidc/README.md`의 "배포 역할 권한 범위"를 보고 사람이 정책을 만든다. `"Action": "*"`·`AdministratorAccess` 금지.
+
+### 07-4. GitHub: environment와 시크릿·변수
+
+저장소 Settings › Environments
+
+| environment | 보호 규칙 | 시크릿 | 변수 |
+|---|---|---|---|
+| `dev` | 배포 브랜치: `main`만 | `AWS_DEPLOY_ROLE_ARN` = dev 역할 ARN | (저장소 변수를 씀) |
+| `prod` | **승인자 지정(Required reviewers)**, 배포 브랜치: `main`만 | `AWS_DEPLOY_ROLE_ARN` = prod 역할 ARN | 필요하면 prod용 `ALLOWED_ORIGIN` |
+
+저장소 Settings › Secrets and variables › Actions › Variables (저장소 변수)
+
+| 변수 | 값 (예) |
+|---|---|
+| `HINT_MODEL_ID` | `global.anthropic.claude-haiku-4-5-20251001-v1:0` (필수) |
+| `RELEASE_ID` | `r1` (없으면 `r1`) |
+| `ALLOWED_ORIGIN` | `*` (없으면 `*`) |
+
+```bash
+gh variable set HINT_MODEL_ID --body 'global.anthropic.claude-haiku-4-5-20251001-v1:0'
+gh secret set AWS_DEPLOY_ROLE_ARN --env dev  --body "arn:aws:iam::$ACCOUNT_ID:role/cq-gha-deploy-dev"
+gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:role/cq-gha-deploy-prod"
+```
+
+### 07-5. 확인
+
+- main에 push → Actions 탭에서 `test` → `build` → `deploy-dev`(스모크 5건) → `deploy-prod` 승인 대기.
+- `deploy-dev`의 "AWS 역할 위임"에서 `Not authorized to perform sts:AssumeRoleWithWebIdentity`가 나면
+  07-1(sub 형식)과 신뢰 정책의 sub 값, environment 이름이 서로 맞는지 본다.
+- 첫 `deploy-prod`는 `cq-prod` 스택을 새로 만든다 (VPC·테이블·버킷 등 dev와 같은 자원이 하나 더 생긴다).
+- 정리할 때 OIDC 역할·공급자도 지운다 (`docs/plan.md` 7장 정리 순서).

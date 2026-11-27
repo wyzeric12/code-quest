@@ -273,6 +273,7 @@ AI가 실패하거나 하루 힌트 한도를 넘어도 채점 결과는 그대�
 
 - **`Resource: "*"` 예외 (AWS가 리소스 단위 제한을 지원하지 않음):** 채점 역할의 VPC 네트워크 인터페이스 관리(`ec2:CreateNetworkInterface` 등), 상태 머신 역할의 로그 전송 설정(`logs:CreateLogDelivery` 등). 그 밖의 권한은 모두 테이블·접두사·함수 단위. 정책 원문은 `infra/template.yaml`, 규칙 확인은 `tests/test_template.py`.
 - **접수 Lambda의 Progress 쓰기:** IAM 조건 `dynamodb:Attributes`로 PROFILE 속성(`player_id, sk, nickname, updated_at`)만 쓸 수 있게 묶는다. `sk = PROFILE` 제한은 IAM으로 못 걸어 코드의 조건식이 맡는다.
+- **CI 배포 역할 (OIDC):** dev·prod 역할 2개. 저장소 OIDC sub 형식을 `repo`·`context`·`ref`로 바꿔 신뢰 정책이 `repo:{저장소}:environment:{dev|prod}:ref:refs/heads/main`과 정확히 일치할 때만 위임한다. prod는 GitHub environment 승인을 거친다. 초안과 사람이 할 단계는 `infra/oidc/`.
 - **중복 기록 방지:** Submissions request_id 조건부 쓰기 + Progress 갱신을 한 트랜잭션으로.
 - **공격 시나리오 10종 (CI 매 배포):** 무한 루프, 메모리 폭탄, 자기 복제 프로세스, 환경변수 출력, 외부 접속, 파일 쓰기, `sys.exit` 위장, 주석 프롬프트 인젝션(LLM01), 시스템 프롬프트 요구(LLM07), 힌트 대량 호출(LLM10).
 - **로그:** JSON 한 줄. timestamp, request_id, status, decided_by, model_version, problem_version, latency_ms, error_type, code_sha256, code_len. 코드 원문 금지.
