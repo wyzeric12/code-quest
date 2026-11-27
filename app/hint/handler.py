@@ -10,6 +10,8 @@ import re
 import time
 import tokenize
 
+from app.common import obs
+
 PROMPT_VERSION = "hint-v2"          # prompts/{PROMPT_VERSION}.txt. 응답 model_version에 들어간다
 DAILY_LIMIT = 30
 # 저장소에서는 맨 위 prompts/, Lambda 묶음에서는 /var/task/prompts/ (app/Makefile이 복사). 둘 다 app/의 한 단계 위.
@@ -135,6 +137,32 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
 
     def handler(ev, context=None):
         t0 = time.perf_counter()
+        try:
+            r = _handle(ev)
+        except AIUnavailable as e:
+            _observe(ev, None, t0, error=f"AI_UNAVAILABLE:{e}")
+            raise                                   # 상태 머신 Catch가 AI_UNAVAILABLE로 바꾼다
+        _observe(ev, r, t0)
+        return r
+
+    def _observe(ev, r, t0, error=None):
+        try:
+            r = r or {}
+            obs.log(request_id=ev.get("request_id"), status=r.get("source", "error"), model_version=r.get("model_version"),
+                    latency_ms=obs.elapsed_ms(t0), error_type=error or r.get("error"), **obs.code_fields(ev.get("code")))
+            u = r.get("usage") or {}
+            values = {"HintLatency": obs.elapsed_ms(t0), "InputTokens": u.get("inputTokens"),
+                      "OutputTokens": u.get("outputTokens"),
+                      "Tokens": (u.get("inputTokens") or 0) + (u.get("outputTokens") or 0) if u else None,
+                      "AIUnavailable": 1 if error else None, "HintQuota": 1 if r.get("error") == "HINT_QUOTA" else None}
+            for why in r.get("leak_blocked", []):        # 누출 차단 수(이유별): 이유를 지표 이름에 (차원은 stage·status만)
+                values[f"LeakBlocked_{why}"] = values.get(f"LeakBlocked_{why}", 0) + 1
+            obs.metrics(values, request_id=ev.get("request_id"), units={"HintLatency": "Milliseconds"})
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _handle(ev):
+        t0 = time.perf_counter()
         base = {"prompt_version": PROMPT_VERSION, "model_version": f"{label} / {PROMPT_VERSION}"}
         if not store.take_quota(ev["player_id"], today(), DAILY_LIMIT):
             return {**base, "text": None, "source": "none", "error": "HINT_QUOTA"}
@@ -146,17 +174,21 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
         ref = load_reference(p)
         prompt = build_prompt(ev, ref)
         blocked = []
+        total = {}                      # 재생성까지 쓴 토큰을 모두 더한다 (토큰 지표·하루 한도 경보용)
         for _ in range(2):  # 최초 1회 + 재생성 1회
             text, usage = call_model(SYSTEM, prompt, model_id)   # 실패하면 AIUnavailable이 그대로 올라감
+            for k, v in (usage or {}).items():
+                if isinstance(v, (int, float)):
+                    total[k] = total.get(k, 0) + v
             why = leak_check(text, ref, p["buggy_code"], p["bug"]["line"]) or system_prompt_leak(text, SYSTEM)
             if why is None:
                 store.put_hint(ev["code_hash"], ev["level"], {"text": text})   # 누출 검사를 통과한 힌트만 캐시
                 return {**base, "text": text, "source": "model", "error": None, "leak_blocked": blocked,
-                        "usage": usage, "ms": round((time.perf_counter() - t0) * 1000, 1)}
+                        "usage": total, "ms": round((time.perf_counter() - t0) * 1000, 1)}
             blocked.append(why)
         text = FALLBACK.get(p["bug"]["type"], FALLBACK["_default"])
         return {**base, "text": text, "source": "fallback", "error": None, "leak_blocked": blocked,
-                "ms": round((time.perf_counter() - t0) * 1000, 1)}
+                "usage": total, "ms": round((time.perf_counter() - t0) * 1000, 1)}
     return handler
 
 

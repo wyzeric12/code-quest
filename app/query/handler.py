@@ -6,8 +6,10 @@
 """
 import json
 import os
+import time
 import uuid
 
+from app.common import obs
 from app.common.scoring import stars_of
 
 RECOMMEND_MAX = 3
@@ -95,6 +97,17 @@ def make_handler(store):
         }
 
     def handler(event, context=None):
+        t0 = time.perf_counter()
+        resp = _handle(event)
+        try:
+            body = json.loads(resp["body"])
+            obs.log(request_id=body.get("request_id"), status=str(resp["statusCode"]), error_type=body.get("error"),
+                    latency_ms=obs.elapsed_ms(t0))
+        except Exception:  # noqa: BLE001
+            pass
+        return resp
+
+    def _handle(event):
         rid = (event.get("requestContext") or {}).get("requestId") or uuid.uuid4().hex
         res, path = event.get("resource"), event.get("pathParameters") or {}
         q = event.get("queryStringParameters") or {}

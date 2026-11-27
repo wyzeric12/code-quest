@@ -6,6 +6,7 @@ Progress 갱신을 한 트랜잭션으로 묶고, 이미 저장된 request_id면
 """
 import time
 
+from app.common import obs
 from app.common.scoring import score_of, stars_of  # noqa: F401  (기존 import 경로 유지)
 from app.record.adapters import MemoryRecordStore, ProgressConflict
 
@@ -40,6 +41,14 @@ def make_handler(store, now=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmt
                 "duplicate": True}
 
     def handler(ev, context=None):
+        t0 = time.perf_counter()
+        r = _handle(ev)
+        obs.log(request_id=ev.get("request_id"), status=(ev.get("grade") or {}).get("status"),
+                problem_version=ev.get("problem_version"), model_version=(ev.get("hint") or {}).get("model_version"),
+                latency_ms=obs.elapsed_ms(t0), error_type="DUPLICATE" if r.get("duplicate") else None)
+        return r
+
+    def _handle(ev):
         g, h, rid = ev["grade"], ev.get("hint") or {}, ev["request_id"]
         if store.get_submission(rid):          # 재시도: 이미 저장됨
             return replay(rid, ev)

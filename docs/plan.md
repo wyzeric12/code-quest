@@ -279,6 +279,7 @@ AI가 실패하거나 하루 힌트 한도를 넘어도 채점 결과는 그대�
 - **로그:** JSON 한 줄. timestamp, request_id, status, decided_by, model_version, problem_version, latency_ms, error_type, code_sha256, code_len. 코드 원문 금지.
 - **EMF 지표:** 제출 수, 통과율, 지름길 비율, 단계별 지연, 시간 초과 수, 누출 차단 수, 토큰 수. 차원은 stage와 status만.
 - **경보:** 5xx 5% 초과, 시간 초과 급증, Step Functions 실패, 하루 토큰 한도 80%. Budgets 월 $10.
+- **구현 (작업 08):** 로그·지표는 `app/common/obs.py`(로그 필드 허용 목록, EMF 네임스페이스 `CodeQuest`, 차원 값 stage = 배포 단계). 제출 지표는 접수 Lambda가 낸다. 경보 4개는 `infra/template.yaml`, 쿼리는 `docs/queries.md`, 수치·판단 근거는 `docs/decisions-auto.md` 08.
 - **비용:** 약 $5 (Bedrock 대부분). NAT 게이트웨이는 만들지 않는다.
 - **정리 순서:** `sam delete` → S3 버전까지 비우고 삭제 → DynamoDB 내보내고 삭제 → VPC 네트워크 인터페이스 확인 → 로그 그룹·OIDC 역할 삭제 → 다음 날 비용 $0 캡처.
 

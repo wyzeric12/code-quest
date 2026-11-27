@@ -23,6 +23,13 @@ Parameters:
     Type: String
     Default: "*"
     Description: CORS 허용 주소. 웹 화면 주소가 정해지면 그 주소로 좁힌다.
+  DailyTokenLimit:
+    Type: Number
+    Default: 200000
+    MinValue: 1000
+    Description: >-
+      힌트 Bedrock 하루 토큰 한도(입력+출력, 서비스 전체). 경보는 지난 24시간 합이 이 값의 80%를 넘으면 울린다.
+      기본값 근거는 docs/decisions-auto.md (월 예산 $10).
 
 Globals:
   Function:
@@ -571,6 +578,82 @@ Resources:
           additionalProperties: false
           properties:
             nickname: { type: string, maxLength: 64 }
+
+  # ------------------------------------------------------------------ 경보 (docs/plan.md 7장). 알림 대상(SNS)은 사람이 정한다
+  Api5xxRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-api-5xx-over-5pct"
+      AlarmDescription: API 5xx 응답 비율이 5분 동안 5%를 넘음
+      Namespace: AWS/ApiGateway
+      MetricName: 5XXError
+      Dimensions:
+        - { Name: ApiName, Value: !Sub "${AWS::StackName}-api" }
+        - { Name: Stage, Value: !Ref Stage }
+      Statistic: Average          # 요청마다 0/1이라 평균 = 비율
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 0.05
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  SandboxTimeoutSpikeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-sandbox-timeout-spike"
+      AlarmDescription: 5분 동안 SANDBOX_TIMEOUT 제출이 5건 이상 (무한 루프 반복 제출·비용 확인)
+      Namespace: CodeQuest
+      MetricName: Submissions
+      Dimensions:
+        - { Name: stage, Value: !Ref Stage }
+        - { Name: status, Value: SANDBOX_TIMEOUT }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  StateMachineFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-submission-flow-failed"
+      AlarmDescription: 제출 처리 상태 머신 실행 실패 (접수가 502 RUNNER_ERROR로 응답)
+      Namespace: AWS/States
+      MetricName: ExecutionsFailed
+      Dimensions:
+        - { Name: StateMachineArn, Value: !Ref SubmissionStateMachine }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  DailyTokens80Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-hint-tokens-80pct-daily"
+      AlarmDescription: 지난 24시간 힌트 토큰 합이 하루 한도(DailyTokenLimit)의 80%를 넘음
+      Metrics:
+        - Id: tokens
+          ReturnData: false
+          MetricStat:
+            Metric:
+              Namespace: CodeQuest
+              MetricName: Tokens
+              Dimensions:
+                - { Name: stage, Value: !Ref Stage }
+            Period: 86400
+            Stat: Sum
+        - Id: ratio
+          Label: 하루 토큰 한도 대비 비율
+          ReturnData: true
+          Expression: !Sub "tokens / ${DailyTokenLimit}"
+      EvaluationPeriods: 1
+      Threshold: 0.8
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
 
 Outputs:
   ApiUrl:

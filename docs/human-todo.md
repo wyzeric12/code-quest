@@ -87,3 +87,12 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
   07-1(sub 형식)과 신뢰 정책의 sub 값, environment 이름이 서로 맞는지 본다.
 - 첫 `deploy-prod`는 `cq-prod` 스택을 새로 만든다 (VPC·테이블·버킷 등 dev와 같은 자원이 하나 더 생긴다).
 - 정리할 때 OIDC 역할·공급자도 지운다 (`docs/plan.md` 7장 정리 순서).
+
+## 작업 08: 로그·지표·경보
+
+- [ ] 08-1. 배포 (작업 07 CI가 돌면 자동, 아니면 `cd infra && sam build && sam deploy`)
+- [ ] 08-2. 제출 몇 건을 보낸 뒤 CloudWatch › 지표 › `CodeQuest` 네임스페이스에 `Submissions`·`Passed`·`Tokens` 등이 보이는지 확인
+- [ ] 08-3. CloudWatch › Logs Insights에서 `docs/queries.md` 1번(request_id 추적)과 4번(코드 원문 점검, 0건이어야 함) 실행 → 캡처를 `docs/evidence/08-*.png`로
+- [ ] 08-4. CloudWatch › 경보에서 4개(`cq-dev-api-5xx-over-5pct`, `…-sandbox-timeout-spike`, `…-submission-flow-failed`, `…-hint-tokens-80pct-daily`)가 생겼는지 확인
+- [ ] 08-5. (선택) 경보 알림: SNS 주제를 만들고 이메일 구독 후, 각 경보의 작업(Action)에 연결. 이메일 주소는 저장소에 넣지 않는다
+- [ ] 08-6. (선택) 하루 토큰 한도 조정: `sam deploy --parameter-overrides DailyTokenLimit=…` (기본 200000, 근거는 `docs/decisions-auto.md` 08-7)

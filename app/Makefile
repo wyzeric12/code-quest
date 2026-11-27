@@ -9,7 +9,7 @@
 # 그래서 app/ 기준 경로 앞에 붙일 접두사 A를 실행 위치에 맞게 고른다.
 A := $(if $(wildcard app/__init__.py),app/,)
 
-COMMON_AWS = common/__init__.py common/aws.py common/dynamo.py common/scoring.py
+COMMON_AWS = common/__init__.py common/aws.py common/dynamo.py common/scoring.py common/obs.py
 
 define pack
 	mkdir -p $(ARTIFACTS_DIR)/app/common $(ARTIFACTS_DIR)/app/$(1)
@@ -25,7 +25,7 @@ build-IntakeFunction:
 	$(call pack,intake,$(COMMON_AWS) common/codecheck.py)
 
 build-GraderFunction:
-	$(call pack,grader,common/__init__.py common/codecheck.py)
+	$(call pack,grader,common/__init__.py common/codecheck.py common/obs.py)
 
 # 힌트 함수는 저장소 맨 위 prompts/의 시스템 프롬프트도 넣는다 (묶음 안 /var/task/prompts/).
 build-HintFunction:

@@ -24,6 +24,7 @@ import sys
 import tempfile
 import time
 
+from app.common import obs
 from app.common.codecheck import CodeRejected, canonical, find_function, normalized_hash, static_check
 
 RUNNER_VERSION = "grader-v2"
@@ -184,8 +185,14 @@ def grade(event):
 
 
 def lambda_handler(event, context=None):
+    t0 = time.perf_counter()
     try:
-        return grade(event)
+        r = grade(event)
     except Exception as e:  # noqa: BLE001  실행기 자체 문제는 학생 책임이 아님
-        return {"request_id": event.get("request_id"), "status": "RUNNER_ERROR",
-                "decided_by": "runner", "error": type(e).__name__, "runner_version": RUNNER_VERSION}
+        r = {"request_id": event.get("request_id"), "status": "RUNNER_ERROR",
+             "decided_by": "runner", "error": type(e).__name__, "runner_version": RUNNER_VERSION}
+    # 로그 한 줄 (지표는 접수 Lambda가 낸다: 채점 Lambda는 스모크·게이트도 불러 섞이므로)
+    obs.log(request_id=event.get("request_id"), status=r.get("status"), decided_by=r.get("decided_by"),
+            latency_ms=obs.elapsed_ms(t0), error_type=r.get("cause") or r.get("error"),
+            **obs.code_fields(event.get("code")))
+    return r

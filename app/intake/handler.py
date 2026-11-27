@@ -10,6 +10,7 @@ import re
 import time
 import uuid
 
+from app.common import obs
 from app.common.codecheck import CodeRejected, find_function, normalized_hash, static_check
 
 HTTP = {"PASSED": 200, "FAILED_TESTS": 200, "SANDBOX_TIMEOUT": 200, "MEMORY_LIMIT": 200,
@@ -45,8 +46,47 @@ def _players(event, save_profile):
     return _resp(502, {"request_id": rid, "error": "RUNNER_ERROR"})
 
 
+GRADED = ("PASSED", "FAILED_TESTS", "SANDBOX_TIMEOUT", "MEMORY_LIMIT")
+
+
+def _observe(event, resp, meta, t0):
+    """요청 하나에 로그 한 줄 + 지표 한 줄. 코드 원문 대신 해시·길이만."""
+    body = json.loads(resp["body"])
+    ms = obs.elapsed_ms(t0)
+    if event.get("resource") == "/players":
+        obs.log(request_id=body.get("request_id"), status=str(resp["statusCode"]), error_type=body.get("error"),
+                latency_ms=ms)
+        return
+    try:
+        code = json.loads(event.get("body") or "{}").get("code")
+    except (ValueError, AttributeError):
+        code = None
+    status = body.get("status") or body.get("error") or str(resp["statusCode"])
+    obs.log(request_id=body.get("request_id"), status=status, decided_by=meta.get("decided_by"),
+            model_version=body.get("model_version"), problem_version=body.get("problem_version"),
+            latency_ms=ms, error_type=body.get("error"), **obs.code_fields(code))
+    values = {"Submissions": 1}
+    units = {}
+    if status in GRADED:
+        lat = body.get("latency_ms") or {}
+        values.update({"Passed": int(status == "PASSED"),                       # 평균 = 통과율
+                       "FastPath": int(str(meta.get("decided_by", "")).startswith("fast_path")),   # 평균 = 지름길 비율
+                       "LatencyTotal": lat.get("total"), "LatencyGrade": lat.get("grade"), "LatencyHint": lat.get("hint")})
+        units = {k: "Milliseconds" for k in ("LatencyTotal", "LatencyGrade", "LatencyHint")}
+    obs.metrics(values, status=status, request_id=body.get("request_id"), units=units)
+
+
 def make_handler(load_problem, save_code, start_sync, save_profile=None):
     def handler(event, context=None):
+        t0, meta = time.perf_counter(), {}
+        resp = _handle(event, meta)
+        try:
+            _observe(event, resp, meta, t0)
+        except Exception:  # noqa: BLE001  관측 실패로 응답을 망치지 않는다
+            pass
+        return resp
+
+    def _handle(event, meta):
         if event.get("resource") == "/players":
             return _players(event, save_profile)
         t0 = time.perf_counter()
@@ -86,6 +126,7 @@ def make_handler(load_problem, save_code, start_sync, save_profile=None):
             return _resp(502, {"request_id": rid, "error": "RUNNER_ERROR"})
         out = ex["output"]
         g, h, r = out["grade"]["body"], out["hint"]["body"], out["record"]["body"]
+        meta["decided_by"] = g.get("decided_by")
         return _resp(HTTP.get(g["status"], 200), {
             "request_id": rid, "passed": g["status"] == "PASSED", "status": g["status"],
             "tests": {"passed": g.get("passed"), "total": g.get("total")},
