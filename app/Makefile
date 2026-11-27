@@ -2,14 +2,20 @@
 # 핸들러가 `from app.common…`으로 import하므로 배포 묶음 안에 app/ 패키지 구조를 그대로 만든다.
 # 함수마다 자기 폴더와 필요한 common 모듈만 넣는다 (다른 Lambda 코드, 시험, web/은 넣지 않음).
 # boto3는 Lambda 런타임에 들어 있어 따로 묶지 않는다.
+#
+# make가 도는 위치는 함수마다 다르다.
+#   - 대부분: app/ 복사본 안 (CodeUri ../app)
+#   - 힌트: 저장소 맨 위 복사본 (ProjectRootDirectory .. — prompts/가 app/ 밖에 있어서)
+# 그래서 app/ 기준 경로 앞에 붙일 접두사 A를 실행 위치에 맞게 고른다.
+A := $(if $(wildcard app/__init__.py),app/,)
 
 COMMON_AWS = common/__init__.py common/aws.py common/dynamo.py common/scoring.py
 
 define pack
 	mkdir -p $(ARTIFACTS_DIR)/app/common $(ARTIFACTS_DIR)/app/$(1)
-	cp __init__.py $(ARTIFACTS_DIR)/app/
-	cp $(2) $(ARTIFACTS_DIR)/app/common/
-	cp $(1)/*.py $(ARTIFACTS_DIR)/app/$(1)/
+	cp $(A)__init__.py $(ARTIFACTS_DIR)/app/
+	cp $(addprefix $(A),$(2)) $(ARTIFACTS_DIR)/app/common/
+	cp $(A)$(1)/*.py $(ARTIFACTS_DIR)/app/$(1)/
 endef
 
 build-QueryFunction:
@@ -21,8 +27,11 @@ build-IntakeFunction:
 build-GraderFunction:
 	$(call pack,grader,common/__init__.py common/codecheck.py)
 
+# 힌트 함수는 저장소 맨 위 prompts/의 시스템 프롬프트도 넣는다 (묶음 안 /var/task/prompts/).
 build-HintFunction:
 	$(call pack,hint,$(COMMON_AWS))
+	mkdir -p $(ARTIFACTS_DIR)/prompts
+	cp $(A)../prompts/hint-v*.txt $(ARTIFACTS_DIR)/prompts/
 
 build-RecordFunction:
 	$(call pack,record,$(COMMON_AWS))

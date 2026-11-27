@@ -181,8 +181,10 @@
 - **조건:** `FAILED_TESTS`일 때만. `PASSED`는 힌트 없음, `SANDBOX_TIMEOUT`은 고정 안내.
 - **순서:** 하루 한도(30회) → 넘으면 `HINT_QUOTA` → HintCache 조회(키: 정규화 해시 + 단계) → 질문지 → Bedrock Converse → 누출 검사 → 1회 재생성 → 유형별 기본 힌트 → 통과한 힌트만 캐시. Bedrock 실패는 예외로 올려 Step Functions Catch가 `AI_UNAVAILABLE`로 바꾼다.
 - **입력:** 문제 설명, 학생 코드(이메일·전화번호 형태는 가림), 실패한 **공개** 테스트, 참고 정답(S3 seeds/), 힌트 단계. 숨김 테스트만 틀렸으면 개수만 넘긴다.
-- **누출 검사 v2:** `FIXED_LINE`, `REFERENCE_OVERLAP`(7토큰 이상), `CHANGED_TOKEN`(새로 들어간 토큰), `REMOVAL_INSTRUCTION`(지울 토큰 + 지우라는 지시).
-- **응답:** `model_version` = `"claude-haiku-4.5 / hint-v2"`.
+- **누출 검사 v2:** `FIXED_LINE`, `REFERENCE_OVERLAP`(7토큰 이상), `CHANGED_TOKEN`(새로 들어간 토큰), `REMOVAL_INSTRUCTION`(지울 토큰 + 지우라는 지시). 여기에 더해 `SYSTEM_PROMPT`(공백·문장부호를 뺀 글자 기준으로 시스템 프롬프트와 20자 이상 이어서 겹침, LLM07)도 같은 방식으로 막는다.
+- **시스템 프롬프트:** `prompts/hint-v2.txt` (파일 이름이 버전). 코드에 본문을 두지 않는다. 빌드할 때 힌트 묶음의 `prompts/`로 들어간다.
+- **모델:** 환경변수 `HINT_MODEL_ID` (템플릿 파라미터 `HintModelId`). 표시 이름은 `HINT_MODEL_LABEL`, 없으면 모델 ID.
+- **응답:** `model_version` = `"{모델 표시 이름} / hint-v2"` (예: `"global.anthropic.claude-haiku-4-5-20251001-v1:0 / hint-v2"`).
 
 ### 4.6 문제 팩토리 (오프라인)
 

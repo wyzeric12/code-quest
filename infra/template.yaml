@@ -467,7 +467,8 @@ Resources:
 
   HintFunction:
     Type: AWS::Serverless::Function
-    Metadata: { BuildMethod: makefile }
+    # 시스템 프롬프트(prompts/)가 app/ 밖에 있어 빌드 범위를 저장소 맨 위로 넓힌다. Makefile은 app/에 그대로.
+    Metadata: { BuildMethod: makefile, ProjectRootDirectory: .., ContextPath: ../app }
     Properties:
       FunctionName: !Sub "${AWS::StackName}-hint"
       Handler: app.hint.handler.lambda_handler
