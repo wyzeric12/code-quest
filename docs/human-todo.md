@@ -96,3 +96,42 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
 - [ ] 08-4. CloudWatch › 경보에서 4개(`cq-dev-api-5xx-over-5pct`, `…-sandbox-timeout-spike`, `…-submission-flow-failed`, `…-hint-tokens-80pct-daily`)가 생겼는지 확인
 - [ ] 08-5. (선택) 경보 알림: SNS 주제를 만들고 이메일 구독 후, 각 경보의 작업(Action)에 연결. 이메일 주소는 저장소에 넣지 않는다
 - [ ] 08-6. (선택) 하루 토큰 한도 조정: `sam deploy --parameter-overrides DailyTokenLimit=…` (기본 200000, 근거는 `docs/decisions-auto.md` 08-7)
+
+## 작업 09: 문제 팩토리와 검증 게이트
+
+모든 명령은 저장소 맨 위 폴더(WSL)에서. 생성(②)만 비용이 든다.
+
+- [ ] 09-1. **MBPP 번역** 40~60개를 `data/mbpp-ko/{task_id}.json`으로 (형식: `data/mbpp-ko/README.md`). 다른 팀원이 검토한 뒤 `"reviewed": true`
+- [ ] 09-2. 씨앗 변환 → 거절 사유를 보고 번역 파일 고치기
+  ```bash
+  python -m factory.seed data/mbpp-ko --out build
+  ```
+- [ ] 09-3. 씨앗 업로드 (힌트 Lambda가 참고 정답을 읽는 곳)
+  ```bash
+  BUCKET=$(aws cloudformation describe-stacks --stack-name cq-dev --query "Stacks[0].Outputs[?OutputKey=='BucketName'].OutputValue" --output text)
+  aws s3 sync build/seeds s3://$BUCKET/seeds
+  ```
+- [ ] 09-4. 버그 생성 (비용 확인 후). 먼저 건식 실행으로 호출 수·비용 상한 확인
+  ```bash
+  python -m factory.generate --seeds build/seeds
+  GEN_MODEL_ID=global.anthropic.claude-haiku-4-5-20251001-v1:0 python -m factory.generate --seeds build/seeds --run --out build/variants.jsonl
+  ```
+- [ ] 09-5. 게이트 (로컬 채점기, 또는 `--remote cq-dev-grader`로 배포 채점기)
+  ```bash
+  python -m factory.gate --seeds build/seeds --variants build/variants.jsonl --out build --version v1
+  ```
+- [ ] 09-6. **팀 승인** (사람이 터미널에서, 문제마다 y/n). 승인 20개 이상이 14주차 목표 (plan 9장)
+  ```bash
+  python -m factory.approve --dir build --version v1 --release r1 --seeds build/seeds
+  ```
+- [ ] 09-7. 게시 (승인된 것만 S3 `problems/`·`releases/r1/manifest.json`·Problems 테이블)
+  ```bash
+  python -m factory.approve --dir build --version v1 --release r1 --publish --bucket $BUCKET --table cq-dev-Problems
+  ```
+  (게시만 다시 할 때도 승인 질문이 나온다. 이미 승인된 문제는 다시 묻지 않으니 `q`로 넘어가면 된다)
+- [ ] 09-8. 접수 Lambda가 읽을 릴리스 id: GitHub 변수 `RELEASE_ID=r1` (작업 07) 또는 `sam deploy --parameter-overrides ReleaseId=r1`
+- [ ] 09-9. mutmut 방식 비교 → 보고서 증거
+  ```bash
+  python -m factory.mutants --seeds build/seeds --llm-report build/gate-report-v1.jsonl --out docs/evidence/09-mutmut.md
+  ```
+- [ ] 09-10. `build/`는 커밋하지 않는다 (생성물). 필요한 결과만 `docs/evidence/`로

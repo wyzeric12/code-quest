@@ -1,0 +1,73 @@
+{
+  "task_id": 0,
+  "title": "짝수만 더하기 (예시)",
+  "description": "정수 리스트에서 짝수의 합을 반환하세요.",
+  "func": "sum_even",
+  "arity": 1,
+  "reference_code": "def sum_even(nums):\n    t = 0\n    for i in range(len(nums)):\n        if nums[i] % 2 == 0:\n            t += nums[i]\n    return t\n",
+  "tests": [
+    {
+      "args": [
+        [
+          1,
+          2,
+          3,
+          4
+        ]
+      ],
+      "expected": 6,
+      "public": true
+    },
+    {
+      "args": [
+        []
+      ],
+      "expected": 0,
+      "public": true
+    },
+    {
+      "args": [
+        [
+          2,
+          4,
+          6
+        ]
+      ],
+      "expected": 12,
+      "public": false
+    },
+    {
+      "args": [
+        [
+          1,
+          3,
+          8
+        ]
+      ],
+      "expected": 8,
+      "public": false
+    },
+    {
+      "args": [
+        [
+          5,
+          -2
+        ]
+      ],
+      "expected": -2,
+      "public": false
+    }
+  ],
+  "difficulty": 1,
+  "bug_types": [
+    "off_by_one"
+  ],
+  "source": {
+    "dataset": "MBPP",
+    "task_id_original": null,
+    "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+    "license": "CC-BY-4.0"
+  },
+  "translator": "담당 A",
+  "reviewed": true
+}
