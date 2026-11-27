@@ -52,6 +52,8 @@
 | `updated_at` | S | |
 
 - 조회 Lambda는 `player_id`로 Query 한 번 해서 진행도와 약한 유형(유형별 오답 비율)을 계산한다.
+- 쓰는 주체: `PROFILE`은 접수 Lambda(POST /players, `attribute_not_exists(player_id)` 조건부 생성만), `PROBLEM#…`은 기록 Lambda.
+- 기록 Lambda는 `PROBLEM#…` 항목을 읽은 `attempts` 값이 그대로일 때만 덮어쓴다(낙관적 잠금). 충돌하면 다시 읽고 계산한다.
 - 점수: 100 − 10×hint1 − 20×hint2 − 5×wrong, 최저 30. 별점: 90↑ 3개, 70↑ 2개, 그 외 1개.
 
 ## HintCache — 힌트 캐시와 하루 한도

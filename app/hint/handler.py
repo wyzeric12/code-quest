@@ -4,6 +4,7 @@
 import difflib
 import io
 import json
+import os
 import re
 import time
 import tokenize
@@ -99,31 +100,23 @@ def build_prompt(ev, reference_src):
             f"<failed_test>{failed}</failed_test>\n<reference>\n{reference_src}\n</reference>\n<level>{ev['level']}</level>")
 
 
-def bedrock_call(system, user, model_id):  # 실제 배포용 (이 시험에서는 호출하지 않음)
-    import boto3
-    c = boto3.client("bedrock-runtime", region_name="ap-northeast-2")
-    try:
-        r = c.converse(modelId=model_id, system=[{"text": system}],
-                       messages=[{"role": "user", "content": [{"text": user}]}],
-                       inferenceConfig={"maxTokens": 200, "temperature": 0.2})
-    except Exception as e:  # noqa: BLE001
-        raise AIUnavailable(type(e).__name__) from e
-    return r["output"]["message"]["content"][0]["text"], r.get("usage", {})
+def make_handler(store, load_reference, call_model, model_id=None, model_label=None,
+                 today=lambda: time.strftime("%Y-%m-%d")):
+    """store: MemoryHintStore·DynamoHintStore(adapters.py) 또는 시험용 dict.
+    model_id는 lambda_handler가 환경변수 HINT_MODEL_ID에서 받아 넘긴다 (코드에 모델 ID를 두지 않는다)."""
+    from app.hint.adapters import MemoryHintStore
+    if isinstance(store, dict):
+        store = MemoryHintStore(store)
+    label = model_label or model_id or "unknown"
 
-
-def make_handler(store, load_reference, call_model, model_id="global.anthropic.claude-haiku-4-5-20251001-v1:0",
-                 model_label="claude-haiku-4.5", today=lambda: time.strftime("%Y-%m-%d")):
     def handler(ev, context=None):
         t0 = time.perf_counter()
-        base = {"prompt_version": PROMPT_VERSION, "model_version": f"{model_label} / {PROMPT_VERSION}"}
-        qk = f"quota#{ev['player_id']}#{today()}"
-        used = store.get(qk, 0)
-        if used >= DAILY_LIMIT:
+        base = {"prompt_version": PROMPT_VERSION, "model_version": f"{label} / {PROMPT_VERSION}"}
+        if not store.take_quota(ev["player_id"], today(), DAILY_LIMIT):
             return {**base, "text": None, "source": "none", "error": "HINT_QUOTA"}
-        store[qk] = used + 1
-        ck = f"hint#{ev['code_hash']}#{ev['level']}"
-        if ck in store:
-            return {**base, **store[ck], "source": "cache", "error": None,
+        cached = store.get_hint(ev["code_hash"], ev["level"])
+        if cached:
+            return {**base, **cached, "source": "cache", "error": None,
                     "ms": round((time.perf_counter() - t0) * 1000, 1)}
         p = ev["problem"]
         ref = load_reference(p)
@@ -133,7 +126,7 @@ def make_handler(store, load_reference, call_model, model_id="global.anthropic.c
             text, usage = call_model(SYSTEM, prompt, model_id)   # 실패하면 AIUnavailable이 그대로 올라감
             why = leak_check(text, ref, p["buggy_code"], p["bug"]["line"])
             if why is None:
-                store[ck] = {"text": text}
+                store.put_hint(ev["code_hash"], ev["level"], {"text": text})   # 누출 검사를 통과한 힌트만 캐시
                 return {**base, "text": text, "source": "model", "error": None, "leak_blocked": blocked,
                         "usage": usage, "ms": round((time.perf_counter() - t0) * 1000, 1)}
             blocked.append(why)
@@ -141,3 +134,25 @@ def make_handler(store, load_reference, call_model, model_id="global.anthropic.c
         return {**base, "text": text, "source": "fallback", "error": None, "leak_blocked": blocked,
                 "ms": round((time.perf_counter() - t0) * 1000, 1)}
     return handler
+
+
+def build(ddb=None, s3=None, bedrock=None):
+    """실제 어댑터를 연결한다. 시험에서는 moto 클라이언트를 넘길 수 있다."""
+    from app.common.aws import client, env
+    from app.hint.adapters import DynamoHintStore, bedrock_model, s3_reference_loader
+    model_id = env("HINT_MODEL_ID")
+    return make_handler(
+        DynamoHintStore(ddb or client("dynamodb"), env("HINT_CACHE_TABLE")),
+        s3_reference_loader(s3 or client("s3"), env("BUCKET")),
+        bedrock_model(bedrock or client("bedrock-runtime")),
+        model_id=model_id, model_label=os.environ.get("HINT_MODEL_LABEL") or model_id)
+
+
+_handler = None
+
+
+def lambda_handler(ev, context=None):
+    global _handler
+    if _handler is None:          # 콜드 스타트에서 한 번만 클라이언트를 만든다
+        _handler = build()
+    return _handler(ev, context)

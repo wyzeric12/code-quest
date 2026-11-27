@@ -1,0 +1,88 @@
+"""힌트 Lambda의 실제 저장소: HintCache(DynamoDB), S3 seeds/, Bedrock Converse.
+실제로 부르는 AWS API: dynamodb:UpdateItem·GetItem·PutItem(HintCache), s3:GetObject(seeds/), bedrock:InvokeModel(Converse)
+"""
+import json
+import time
+
+from app.common.dynamo import from_item, to_item, value
+
+HINT_TTL = 7 * 86400
+QUOTA_TTL = 2 * 86400
+
+
+class MemoryHintStore:
+    """시험용. 기존 시험이 넘기던 dict를 그대로 감싼다 (키 형식도 같다)."""
+
+    def __init__(self, d):
+        self.d = d
+
+    def take_quota(self, player_id, day, limit):
+        k = f"quota#{player_id}#{day}"
+        used = self.d.get(k, 0)
+        if used >= limit:
+            return False
+        self.d[k] = used + 1
+        return True
+
+    def get_hint(self, code_hash, level):
+        return self.d.get(f"hint#{code_hash}#{level}")
+
+    def put_hint(self, code_hash, level, item):
+        self.d[f"hint#{code_hash}#{level}"] = item
+
+
+class DynamoHintStore:
+    """HintCache 테이블. 키 형식은 docs/specs/dynamodb.md."""
+
+    def __init__(self, ddb, table, now=time.time):
+        self.ddb, self.table, self.now = ddb, table, now
+
+    def take_quota(self, player_id, day, limit):
+        # 읽고 비교하고 쓰는 대신 조건부 ADD 한 번: 동시에 여러 요청이 와도 한도를 넘지 않는다
+        try:
+            self.ddb.update_item(
+                TableName=self.table, Key={"pk": {"S": f"QUOTA#{player_id}#{day}"}},
+                UpdateExpression="ADD #c :one SET expires_at = if_not_exists(expires_at, :exp)",
+                ConditionExpression="attribute_not_exists(#c) OR #c < :limit",
+                ExpressionAttributeNames={"#c": "count"},
+                ExpressionAttributeValues={":one": value(1), ":limit": value(limit),
+                                           ":exp": value(int(self.now()) + QUOTA_TTL)})
+            return True
+        except self.ddb.exceptions.ConditionalCheckFailedException:
+            return False
+
+    def get_hint(self, code_hash, level):
+        it = from_item(self.ddb.get_item(TableName=self.table,
+                                         Key={"pk": {"S": f"HINT#{code_hash}#{level}"}}).get("Item"))
+        if not it or it.get("expires_at", 0) < self.now():   # TTL 삭제는 늦을 수 있어 직접 확인
+            return None
+        return {"text": it["text"]}
+
+    def put_hint(self, code_hash, level, item):
+        self.ddb.put_item(TableName=self.table, Item=to_item({
+            "pk": f"HINT#{code_hash}#{level}", **item, "expires_at": int(self.now()) + HINT_TTL}))
+
+
+def s3_reference_loader(s3, bucket):
+    """문제의 reference_s3(seeds/…json)에서 참고 정답 코드(reference_code 필드)를 읽는다."""
+    def load(problem):
+        key = problem["reference_s3"]
+        if not key.startswith("seeds/"):          # 참고 정답은 seeds/에서만 읽는다
+            raise ValueError("reference_s3는 seeds/ 아래여야 합니다")
+        return json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())["reference_code"]
+    return load
+
+
+def bedrock_model(br):
+    """Converse 한 번. 어떤 실패든 AIUnavailable로 올려 상태 머신 Catch가 AI_UNAVAILABLE로 바꾸게 한다."""
+    from app.hint.handler import AIUnavailable
+
+    def call(system, user, model_id):
+        try:
+            r = br.converse(modelId=model_id, system=[{"text": system}],
+                            messages=[{"role": "user", "content": [{"text": user}]}],
+                            inferenceConfig={"maxTokens": 200, "temperature": 0.2})
+        except Exception as e:  # noqa: BLE001
+            raise AIUnavailable(type(e).__name__) from e
+        return r["output"]["message"]["content"][0]["text"], r.get("usage", {})
+    return call

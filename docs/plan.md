@@ -82,7 +82,7 @@
 | Lambda | 하나의 역할 | 권한 | 설정(초기값) | 바뀌는 이유 |
 |---|---|---|---|---|
 | 조회 | GET 4개 | S3 problems/ · Problems·Submissions·Progress 읽기 | 256MB · 3초 | 화면 요구 |
-| 접수 | HTTP 입구, 입력 검증, 흐름 시작, 응답 변환 | S3 problems/ 읽기 · submissions/ 쓰기 · StartSyncExecution 1개 | 256MB · 20초 | API 계약 |
+| 접수 | HTTP 입구, 입력 검증, 흐름 시작, 응답 변환 | S3 releases/·problems/ 읽기 · submissions/ 쓰기 · StartSyncExecution 1개 · Progress PROFILE PutItem | 256MB · 20초 | API 계약 |
 | 채점 | 판정 사다리, 격리 실행 | 로그 쓰기만 (VPC 프라이빗 서브넷) | 1024MB · 15초 | 채점 규칙 |
 | 힌트 | 한도·캐시·Bedrock·누출 검사 | 모델 1개 · HintCache · S3 seeds/ 읽기 | 256MB · 10초 | 프롬프트·모델 |
 | 기록 | 점수 계산, 저장 | Submissions·Progress | 256MB · 5초 | 점수 규칙 |
@@ -135,6 +135,18 @@
 - `hashes`는 게이트가 만든다. 버그 코드를 실제로 돌린 결과도 함께 저장해서, 학생이 아무것도 고치지 않고 내면 실행 없이 그 결과를 돌려준다.
 - 참고 정답 코드는 이 파일에 넣지 않는다. 힌트 Lambda와 게이트만 S3 seeds/에서 읽는다. 채점 Lambda에는 해시만 간다.
 - 숨김 테스트(`public: false`)는 결과 화면에 통과 개수만 보인다. 힌트 질문지에도 넣지 않는다. 문제마다 3개 이상 둔다.
+
+**참고 정답 (S3 `seeds/…json`, 힌트 Lambda와 게이트만 읽음):** 정답 코드는 `reference_code` 문자열 필드에 둔다. 출처·라이선스 등 나머지 필드는 작업 09에서 정한다.
+
+```json
+{ "task_id": 12, "reference_code": "def sum_even(nums):\n    ..." }
+```
+
+**릴리스 매니페스트 (S3 `releases/{release_id}/manifest.json`, 승인 스크립트가 만듦):** 접수 Lambda는 환경변수 `RELEASE_ID`의 매니페스트로 `stage_id` → 문제 파일을 찾는다. 매니페스트에 없는 문제(미승인)는 404 `STAGE_NOT_FOUND`.
+
+```json
+{ "release_id": "r1", "problems": { "boundary-012": "problems/v3/boundary-012.json" } }
+```
 
 ### 4.4 채점 Lambda
 
@@ -245,7 +257,7 @@ AI가 실패하거나 하루 힌트 한도를 넘어도 채점 결과는 그대�
 | 주체 | 권한 | 주지 않는 것 |
 |---|---|---|
 | 조회 Lambda | problems/ S3 읽기, Problems·Submissions·Progress 읽기 | 모든 쓰기 |
-| 접수 Lambda | problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution | 테이블 쓰기, 다른 Lambda 직접 호출, Bedrock |
+| 접수 Lambda | releases/·problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution, Progress PutItem(POST /players의 PROFILE 항목만, 조건부 생성) | 그 밖의 테이블 쓰기, 다른 Lambda 직접 호출, Bedrock |
 | 채점 Lambda | 로그 쓰기, VPC 네트워크 인터페이스 | S3·DynamoDB·Bedrock 전부 |
 | 힌트 Lambda | 힌트 모델 1개, HintCache 읽기·쓰기, seeds/ S3 읽기 | 학생 기록 테이블, 코드 실행 |
 | 기록 Lambda | Submissions·Progress 읽기·쓰기 | S3, Bedrock, HintCache |

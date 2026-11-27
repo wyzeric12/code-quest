@@ -1,8 +1,11 @@
-"""접수 Lambda. 역할은 하나: HTTP 요청을 받아 검사하고, 처리 흐름을 시작하고, 결과를 HTTP 응답으로 바꾼다.
-권한: S3 problems/ 읽기, S3 submissions/ 쓰기, states:StartSyncExecution (상태 머신 1개).
+"""접수 Lambda. 역할은 하나: HTTP 요청(POST /submissions, POST /players)을 받아 검사하고,
+처리 흐름을 시작하고, 결과를 HTTP 응답으로 바꾼다.
+권한: S3 releases/·problems/ 읽기, S3 submissions/ 쓰기, states:StartSyncExecution (상태 머신 1개),
+      Progress 테이블 PutItem (POST /players의 PROFILE 항목만).
 채점·힌트·기록을 직접 하지 않는다.
 """
 import json
+import re
 import time
 import uuid
 
@@ -18,8 +21,30 @@ def _resp(code, body):
             "body": json.dumps(body, ensure_ascii=False)}
 
 
-def make_handler(load_problem, save_code, start_sync):
+NICKNAME = re.compile(r"^[0-9A-Za-z가-힣_]{2,12}$")
+
+
+def _players(event, save_profile):
+    rid = f"r-{time.strftime('%Y%m%d')}-{uuid.uuid4().hex[:8]}"
+    try:
+        nickname = json.loads(event.get("body") or "{}")["nickname"]
+    except (KeyError, ValueError, TypeError):
+        return _resp(400, {"request_id": rid, "error": "INVALID_NICKNAME"})
+    if not isinstance(nickname, str) or not NICKNAME.fullmatch(nickname):
+        return _resp(400, {"request_id": rid, "error": "INVALID_NICKNAME",
+                           "detail": "2~12자, 한글·영문·숫자·밑줄"})
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    for _ in range(3):                      # 무작위 id가 겹칠 일은 거의 없지만 덮어쓰지는 않는다
+        player_id = f"p-{uuid.uuid4().hex[:16]}"
+        if save_profile(player_id, nickname, now):
+            return _resp(201, {"request_id": rid, "player_id": player_id, "nickname": nickname})
+    return _resp(502, {"request_id": rid, "error": "RUNNER_ERROR"})
+
+
+def make_handler(load_problem, save_code, start_sync, save_profile=None):
     def handler(event, context=None):
+        if event.get("resource") == "/players":
+            return _players(event, save_profile)
         t0 = time.perf_counter()
         rid = f"s-{time.strftime('%Y%m%d')}-{uuid.uuid4().hex[:8]}"
         try:
@@ -52,7 +77,7 @@ def make_handler(load_problem, save_code, start_sync):
             "problem": problem,
             "problem_public": {k: problem[k] for k in ("problem_id", "description", "buggy_code", "bug", "reference_s3") if k in problem},
         }
-        ex = start_sync(wf_input)            # 운영: sfn.start_sync_execution(stateMachineArn=…, input=json.dumps(wf_input))
+        ex = start_sync(wf_input)            # 운영: adapters.sfn_starter (StartSyncExecution)
         if ex["status"] != "SUCCEEDED":
             return _resp(502, {"request_id": rid, "error": "RUNNER_ERROR"})
         out = ex["output"]
@@ -68,3 +93,23 @@ def make_handler(load_problem, save_code, start_sync):
             "error": h.get("error"),
         })
     return handler
+
+
+def build(s3=None, sfn=None, ddb=None):
+    from app.common.aws import client, env
+    from app.intake.adapters import dynamo_profile_saver, s3_code_saver, s3_problem_loader, sfn_starter
+    s3 = s3 or client("s3")
+    bucket = env("BUCKET")
+    return make_handler(s3_problem_loader(s3, bucket, env("RELEASE_ID")), s3_code_saver(s3, bucket),
+                        sfn_starter(sfn or client("stepfunctions"), env("STATE_MACHINE_ARN")),
+                        dynamo_profile_saver(ddb or client("dynamodb"), env("PROGRESS_TABLE")))
+
+
+_handler = None
+
+
+def lambda_handler(event, context=None):
+    global _handler
+    if _handler is None:
+        _handler = build()
+    return _handler(event, context)

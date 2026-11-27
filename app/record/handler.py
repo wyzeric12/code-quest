@@ -1,45 +1,84 @@
 """기록 Lambda. 역할은 하나: 점수를 계산해 Submissions·Progress에 저장한다.
-권한: Submissions·Progress 테이블 쓰기(Progress는 읽기 포함).
+권한: Submissions·Progress 테이블 읽기·쓰기.
+
+Step Functions가 재시도해도(Retry) 두 번 세지 않는다: Submissions의 request_id 조건부 쓰기와
+Progress 갱신을 한 트랜잭션으로 묶고, 이미 저장된 request_id면 저장된 결과를 그대로 돌려준다.
 """
 import time
 
+from app.common.scoring import score_of, stars_of  # noqa: F401  (기존 import 경로 유지)
+from app.record.adapters import MemoryRecordStore, ProgressConflict
 
-def score_of(prog, passed):
+MAX_CONFLICT_RETRY = 3
+
+
+def _new_progress(prev, ev, passed, now):
+    h = ev.get("hint") or {}
+    p = {"attempts": 0, "wrong": 0, "hint1": 0, "hint2": 0, "best": None, "stars": 0,
+         "bug_type": ev.get("bug_type"), **(prev or {})}
+    p["attempts"] += 1
     if not passed:
-        return None
-    s = 100 - 10 * prog.get("hint1", 0) - 20 * prog.get("hint2", 0) - 5 * prog.get("wrong", 0)
-    return max(30, s)
+        p["wrong"] += 1
+    if h.get("text") and h.get("source") in ("model", "cache", "fallback"):
+        p[f"hint{ev.get('level', 1)}"] += 1
+    score = score_of(p, passed)
+    if score is not None and (p["best"] is None or score > p["best"]):
+        p["best"], p["stars"] = score, stars_of(score)
+    p["updated_at"] = now
+    return p, score
 
 
-def stars_of(score):
-    if score is None:
-        return 0
-    return 3 if score >= 90 else 2 if score >= 70 else 1
+def make_handler(store, now=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())):
+    """store: MemoryRecordStore·DynamoRecordStore(adapters.py) 또는 시험용 {"Submissions":{}, "Progress":{}}."""
+    if isinstance(store, dict):
+        store = MemoryRecordStore(store)
 
-
-def make_handler(tables):
-    subs, prog = tables["Submissions"], tables["Progress"]
+    def replay(rid, ev):
+        sub = store.get_submission(rid)
+        prog = store.get_progress(ev["player_id"], ev["problem_id"]) or {}
+        return {"score": sub.get("score"), "stars": prog.get("stars", 0), "attempts": prog.get("attempts", 0),
+                "duplicate": True}
 
     def handler(ev, context=None):
-        g, h = ev["grade"], ev.get("hint") or {}
-        key = (ev["player_id"], ev["problem_id"])
-        p = prog.setdefault(key, {"attempts": 0, "wrong": 0, "hint1": 0, "hint2": 0, "best": None,
-                                  "stars": 0, "bug_type": ev.get("bug_type")})
+        g, h, rid = ev["grade"], ev.get("hint") or {}, ev["request_id"]
+        if store.get_submission(rid):          # 재시도: 이미 저장됨
+            return replay(rid, ev)
         passed = g["status"] == "PASSED"
-        p["attempts"] += 1
-        if not passed:
-            p["wrong"] += 1
-        if h.get("text") and h.get("source") in ("model", "cache", "fallback"):
-            p[f"hint{ev.get('level', 1)}"] += 1
-        score = score_of(p, passed)
-        if score is not None and (p["best"] is None or score > p["best"]):
-            p["best"], p["stars"] = score, stars_of(score)
-        subs[ev["request_id"]] = {
-            "player_id": ev["player_id"], "problem_id": ev["problem_id"], "problem_version": ev["problem_version"],
-            "status": g["status"], "decided_by": g.get("decided_by"), "passed": g.get("passed"), "total": g.get("total"),
-            "failed_public": g.get("failed_public", []), "hidden": g.get("hidden"), "flags": g.get("flags", []),
-            "hint": h.get("text"), "hint_source": h.get("source"), "model_version": h.get("model_version"),
-            "error": h.get("error"), "score": score, "code_sha256": ev["code_hash"], "ts": time.time(),
-        }
-        return {"score": score, "stars": p["stars"], "attempts": p["attempts"]}
+        for _ in range(MAX_CONFLICT_RETRY):
+            ts = now()
+            prev = store.get_progress(ev["player_id"], ev["problem_id"])
+            p, score = _new_progress(prev, ev, passed, ts)
+            sub = {
+                "request_id": rid, "player_id": ev["player_id"], "created_at": ts,
+                "problem_id": ev["problem_id"], "problem_version": ev["problem_version"],
+                "status": g["status"], "decided_by": g.get("decided_by"), "passed": g.get("passed"),
+                "total": g.get("total"), "failed_public": g.get("failed_public", []), "hidden": g.get("hidden"),
+                "flags": g.get("flags", []), "hint": h.get("text"), "hint_source": h.get("source"),
+                "model_version": h.get("model_version"), "error": h.get("error"), "score": score,
+                "code_sha256": ev["code_hash"],
+            }
+            try:
+                if not store.commit(sub, p, prev["attempts"] if prev else None):
+                    return replay(rid, ev)
+            except ProgressConflict:
+                continue                       # 같은 학생·문제의 다른 제출이 먼저 저장됨: 다시 읽고 계산
+            return {"score": score, "stars": p["stars"], "attempts": p["attempts"]}
+        raise ProgressConflict(f"{MAX_CONFLICT_RETRY}번 연속 충돌")   # Step Functions Retry가 다시 부른다
     return handler
+
+
+def build(ddb=None):
+    from app.common.aws import client, env
+    from app.record.adapters import DynamoRecordStore
+    return make_handler(DynamoRecordStore(ddb or client("dynamodb"),
+                                          env("SUBMISSIONS_TABLE"), env("PROGRESS_TABLE")))
+
+
+_handler = None
+
+
+def lambda_handler(ev, context=None):
+    global _handler
+    if _handler is None:
+        _handler = build()
+    return _handler(ev, context)
