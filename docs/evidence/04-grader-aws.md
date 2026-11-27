@@ -101,6 +101,8 @@ OK 문법 오류 SYNTAX_ERROR grader-v2
 
 실행: 2026-11-27, WSL Ubuntu 26.04.1 LTS, 일반 사용자(uid 1000). 6건 통과, 건너뜀 0 (fork 시험도 실제로 돔).
 
+> 키트 표준은 Ubuntu 24.04이고, 이 결과는 Ubuntu 26.04.1 LTS(파이썬 3.12 가상환경)에서 실행함.
+
 | 시나리오 | 정적 검사 아래 방어 | 로컬 시험 | 결과 |
 |---|---|---|---|
 | 3 자기 복제 프로세스 | `RLIMIT_NPROC` 8개 | `test_attack_fork_bomb` (X5) | ✅ 통과 |
