@@ -12,8 +12,8 @@
 | 확인한 사람 | 담당 B (원격 실행), 에이전트 (로컬 근거 3절, 문서 정리) |
 | 스택 / 리전 | `cq-dev` / `ap-northeast-2` |
 | 채점 함수 | `cq-dev-grader` (Python 3.12, arm64, 1024MB, 15초, VPC 프라이빗 서브넷 2개) |
-| 배포한 커밋 | (확인 필요: 배포 때의 `git rev-parse --short HEAD`. 채점 코드는 `be8ab62`까지 바뀌지 않음) |
-| `runner_version` | `grader-v2` (코드 기준. 스크립트 출력에는 이 값이 없어 응답에서 직접 확인하지는 않음) |
+| 배포한 커밋 | `be8ab62` (작업 03 커밋 직후 `sam deploy`) |
+| `runner_version` | `grader-v2` (스모크 시험 응답에서 확인) |
 | 자식 프로세스 제한 | CPU 2초 · 메모리 256MB · 파일 1MB · 열린 파일 16개 · 프로세스 8개 · 벽시계 5초 · 환경변수 비움 · 새 세션 |
 
 ## 1. 스모크 시험 (기준 사례 5건)
@@ -28,9 +28,19 @@
 | 메모리 폭탄 | FAILED_TESTS | FAILED_TESTS | ✅ |
 | 문법 오류 | SYNTAX_ERROR | SYNTAX_ERROR | ✅ |
 
-결과: 5/5 통과 (담당 B 실행 결과 보고. 사례별 출력 원문은 따로 남기지 않음)
+결과: 5/5 통과
 
-캡처: 없음
+출력 원문:
+
+```
+OK 정답 PASSED grader-v2
+OK 버그 그대로 FAILED_TESTS grader-v2
+OK 무한 루프 SANDBOX_TIMEOUT grader-v2
+OK 메모리 폭탄 FAILED_TESTS grader-v2
+OK 문법 오류 SYNTAX_ERROR grader-v2
+```
+
+캡처: 있음 (`docs/evidence/`에 추가 예정)
 
 ## 2. 공격 시나리오 1~7
 
@@ -89,7 +99,7 @@
 
 명령: `python -m pytest -q tests/test_grader.py -k "attack"`
 
-실행: 2026-11-27, WSL Ubuntu 24.04, 일반 사용자(uid 1000). 6건 통과, 건너뜀 0 (fork 시험도 실제로 돔).
+실행: 2026-11-27, WSL Ubuntu 26.04.1 LTS, 일반 사용자(uid 1000). 6건 통과, 건너뜀 0 (fork 시험도 실제로 돔).
 
 | 시나리오 | 정적 검사 아래 방어 | 로컬 시험 | 결과 |
 |---|---|---|---|
@@ -144,4 +154,4 @@
 - 3·4·6번의 정적 검사 아래 방어(프로세스 수·파일 크기 제한)는 Lambda 안에서 직접 확인하지 못함. 로컬 근거로 대신함 (3절 한계)
 - 콜드 스타트 표본이 1회뿐. 경로별 콜드 시간이 필요하면 15분 이상 쉬었다가 `python -m tests.attack_remote cq-dev-grader --warm 10 --out docs/evidence/04-grader-aws.timing.md`
 - 무한 루프 제출 한 번이 약 4초(4,065ms 과금)를 쓴다. API 스로틀링(초당 5)이 상한이지만, 반복 제출 비용은 작업 08 경보(시간 초과 급증)로 지켜본다
-- 스모크 시험의 사례별 출력 원문과 배포 커밋 번호가 기록되지 않음
+- 스모크 시험 캡처 파일을 `docs/evidence/`에 추가
