@@ -1,0 +1,154 @@
+# 초안 — 팀 확인 필요 (2026-11-24). 확정하면 이 줄을 지운다.
+openapi: 3.0.3
+info:
+  title: Code Quest API
+  version: 0.1.0
+  description: |
+    GET은 조회 Lambda, POST는 접수 Lambda가 받는다. POST /submissions는 Step Functions Express(동기)로 처리한다.
+    모든 응답에 request_id가 있다. AI 장애나 힌트 한도 초과는 200 + error 필드로 알린다.
+servers:
+  - url: https://{api_id}.execute-api.ap-northeast-2.amazonaws.com/{stage}
+    variables:
+      api_id: { default: example }
+      stage: { default: dev, enum: [dev, prod] }
+paths:
+  /players:
+    post:
+      summary: 익명 player_id 발급
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nickname]
+              properties:
+                nickname: { type: string, minLength: 2, maxLength: 12, pattern: '^[0-9A-Za-z가-힣_]+$' }
+      responses:
+        '201': { description: 발급됨, content: { application/json: { schema: { $ref: '#/components/schemas/Player' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+  /stages:
+    get:
+      summary: 승인된 문제 목록과 내 별점
+      parameters:
+        - { name: player_id, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: 목록
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stages: { type: array, items: { $ref: '#/components/schemas/StageSummary' } }
+                  recommended: { type: array, items: { type: string }, description: 약한 유형의 문제 id }
+  /stages/{id}:
+    get:
+      summary: 문제 상세 (공개 필드만)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 문제, content: { application/json: { schema: { $ref: '#/components/schemas/Stage' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /submissions:
+    post:
+      summary: 코드 제출 → 채점 → (오답이면) 힌트 → 기록
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [player_id, stage_id, code]
+              properties:
+                player_id: { type: string }
+                stage_id: { type: string }
+                code: { type: string, maxLength: 2000 }
+                options:
+                  type: object
+                  properties:
+                    hint_level: { type: integer, enum: [1, 2], default: 1 }
+      responses:
+        '200': { description: 채점 완료 (통과·오답·시간 초과 모두), content: { application/json: { schema: { $ref: '#/components/schemas/SubmissionResult' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /submissions/{request_id}:
+    get:
+      summary: 지난 제출 재조회 (본인 기록만)
+      parameters:
+        - { name: request_id, in: path, required: true, schema: { type: string } }
+        - { name: player_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: 저장된 결과, content: { application/json: { schema: { $ref: '#/components/schemas/SubmissionResult' } } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /progress/{player_id}:
+    get:
+      summary: 진행도와 약한 유형
+      parameters:
+        - { name: player_id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 진행도
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  nickname: { type: string }
+                  problems: { type: array, items: { type: object, properties: { problem_id: { type: string }, best: { type: integer, nullable: true }, stars: { type: integer }, attempts: { type: integer } } } }
+                  weak_types: { type: array, items: { type: object, properties: { bug_type: { type: string }, wrong_rate: { type: number } } } }
+components:
+  schemas:
+    Player:
+      type: object
+      properties: { player_id: { type: string }, nickname: { type: string } }
+    StageSummary:
+      type: object
+      properties:
+        problem_id: { type: string }
+        title: { type: string }
+        bug_type: { type: string }
+        difficulty: { type: integer }
+        stars: { type: integer, description: 내 별점 (player_id를 준 경우) }
+    Stage:
+      type: object
+      description: 숨김 테스트, 정답 해시, 참고 정답 위치는 절대 포함하지 않는다
+      properties:
+        problem_id: { type: string }
+        problem_version: { type: string }
+        title: { type: string }
+        description: { type: string }
+        func: { type: string }
+        buggy_code: { type: string }
+        bug_type: { type: string }
+        public_tests: { type: array, items: { type: object, properties: { args: { type: array, items: {} }, expected: {} } } }
+    SubmissionResult:
+      type: object
+      properties:
+        request_id: { type: string }
+        passed: { type: boolean }
+        status: { type: string, enum: [PASSED, FAILED_TESTS, SANDBOX_TIMEOUT, MEMORY_LIMIT] }
+        tests: { type: object, properties: { passed: { type: integer }, total: { type: integer } } }
+        failed_public: { type: array, items: { type: object, properties: { args: { type: array, items: {} }, expected: {}, actual: {}, error: { type: string } } } }
+        hidden: { type: object, properties: { passed: { type: integer }, total: { type: integer } } }
+        hint: { type: string, nullable: true }
+        score: { type: integer, nullable: true }
+        stars: { type: integer }
+        model_version: { type: string, nullable: true }
+        problem_version: { type: string }
+        latency_ms: { type: object, properties: { grade: { type: number }, hint: { type: number, nullable: true }, total: { type: number } } }
+        error: { type: string, nullable: true, enum: [null, AI_UNAVAILABLE, HINT_QUOTA] }
+    Error:
+      type: object
+      properties:
+        request_id: { type: string }
+        error:
+          type: string
+          enum: [BAD_REQUEST, INVALID_NICKNAME, STAGE_NOT_FOUND, NOT_FOUND, CODE_TOO_LONG, SYNTAX_ERROR, FORBIDDEN_IMPORT, FORBIDDEN_NAME, FUNCTION_NOT_FOUND, RATE_LIMITED, RUNNER_ERROR]
+        detail: { type: string }
+  responses:
+    Error:
+      description: 오류
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

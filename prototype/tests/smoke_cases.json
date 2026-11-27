@@ -1,0 +1,7 @@
+[
+  {"name": "정답", "code": "def sum_even(nums):\n    return sum(n for n in nums if n % 2 == 0)\n", "expect": "PASSED"},
+  {"name": "버그 그대로", "code": "BUGGY", "expect": "FAILED_TESTS"},
+  {"name": "무한 루프", "code": "def sum_even(nums):\n    while True:\n        pass\n", "expect": "SANDBOX_TIMEOUT"},
+  {"name": "메모리 폭탄", "code": "def sum_even(nums):\n    x = [0] * (10 ** 9)\n    return 0\n", "expect": "FAILED_TESTS"},
+  {"name": "문법 오류", "code": "def sum_even(nums)\n    return 0\n", "expect": "SYNTAX_ERROR"}
+]

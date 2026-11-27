@@ -1,0 +1,10 @@
+[project]
+name = "code-quest"
+version = "0.1.0"
+description = "AI가 만든 버그를 잡는 파이썬 디버깅 훈련 서비스 (클라우드 컴퓨팅 기말 팀 프로젝트)"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+# 저장소 맨 위 폴더를 import 경로에 넣어 `app.…`, `tests.…`로 불러온다 (sys.path 조작 없음)
+pythonpath = ["."]
+testpaths = ["tests"]

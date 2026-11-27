@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.aws-sam/
+samconfig.toml
+.DS_Store
+.pytest_cache/

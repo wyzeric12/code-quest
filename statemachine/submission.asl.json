@@ -1,0 +1,107 @@
+{
+  "Comment": "코드 퀘스트 제출 처리 (Express, 동기 실행). 접수 Lambda가 StartSyncExecution으로 시작한다.",
+  "StartAt": "Grade",
+  "States": {
+    "Grade": {
+      "Type": "Task",
+      "Comment": "채점 Lambda: 판정 사다리 + 격리 실행",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${GraderFunctionArn}",
+        "Payload": {
+          "request_id.$": "$.request_id",
+          "code.$": "$.code",
+          "func.$": "$.problem.func",
+          "arity.$": "$.problem.arity",
+          "tests.$": "$.problem.tests",
+          "hashes.$": "$.problem.hashes",
+          "buggy_src.$": "$.problem.buggy_code"
+        }
+      },
+      "ResultSelector": { "body.$": "$.Payload" },
+      "ResultPath": "$.grade",
+      "TimeoutSeconds": 15,
+      "Retry": [{ "ErrorEquals": ["Lambda.ServiceException", "Lambda.TooManyRequestsException"], "MaxAttempts": 2, "IntervalSeconds": 1, "BackoffRate": 2 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.error", "Next": "GradeFailed" }],
+      "Next": "Judge"
+    },
+    "Judge": {
+      "Type": "Choice",
+      "Comment": "판정 분기: 오답일 때만 힌트",
+      "Choices": [
+        { "Variable": "$.grade.body.status", "StringEquals": "FAILED_TESTS", "Next": "Hint" },
+        { "Variable": "$.grade.body.status", "StringEquals": "SANDBOX_TIMEOUT", "Next": "TimeoutNotice" },
+        { "Variable": "$.grade.body.status", "StringEquals": "RUNNER_ERROR", "Next": "GradeFailed" }
+      ],
+      "Default": "NoHint"
+    },
+    "Hint": {
+      "Type": "Task",
+      "Comment": "힌트 Lambda: 한도 → 캐시 → Bedrock → 누출 검사",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${HintFunctionArn}",
+        "Payload": {
+          "request_id.$": "$.request_id",
+          "player_id.$": "$.player_id",
+          "code.$": "$.code",
+          "code_hash.$": "$.code_hash",
+          "level.$": "$.level",
+          "problem.$": "$.problem_public",
+          "failed_public.$": "$.grade.body.failed_public",
+          "hidden.$": "$.grade.body.hidden"
+        }
+      },
+      "ResultSelector": { "body.$": "$.Payload" },
+      "ResultPath": "$.hint",
+      "TimeoutSeconds": 10,
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "ResultPath": "$.hint_error", "Next": "HintUnavailable" }],
+      "Next": "Record"
+    },
+    "TimeoutNotice": {
+      "Type": "Pass",
+      "Result": { "body": { "text": "반복문이나 재귀가 끝나는 조건이 있는지 확인해 보세요.", "source": "fixed", "error": null } },
+      "ResultPath": "$.hint",
+      "Next": "Record"
+    },
+    "NoHint": {
+      "Type": "Pass",
+      "Result": { "body": { "text": null, "source": "none", "error": null } },
+      "ResultPath": "$.hint",
+      "Next": "Record"
+    },
+    "HintUnavailable": {
+      "Type": "Pass",
+      "Comment": "AI가 실패해도 채점 결과는 그대로 기록하고 응답한다",
+      "Result": { "body": { "text": null, "source": "none", "error": "AI_UNAVAILABLE" } },
+      "ResultPath": "$.hint",
+      "Next": "Record"
+    },
+    "Record": {
+      "Type": "Task",
+      "Comment": "기록 Lambda: 점수 계산, Submissions·Progress 저장",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "${RecordFunctionArn}",
+        "Payload": {
+          "request_id.$": "$.request_id",
+          "player_id.$": "$.player_id",
+          "problem_id.$": "$.problem.problem_id",
+          "problem_version.$": "$.problem.problem_version",
+          "bug_type.$": "$.problem.bug.type",
+          "code_hash.$": "$.code_hash",
+          "level.$": "$.level",
+          "grade.$": "$.grade.body",
+          "hint.$": "$.hint.body"
+        }
+      },
+      "ResultSelector": { "body.$": "$.Payload" },
+      "ResultPath": "$.record",
+      "TimeoutSeconds": 5,
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "MaxAttempts": 2, "IntervalSeconds": 1, "BackoffRate": 2 }],
+      "Next": "Done"
+    },
+    "Done": { "Type": "Succeed" },
+    "GradeFailed": { "Type": "Fail", "Error": "RUNNER_ERROR", "Cause": "채점 Lambda 실패" }
+  }
+}
