@@ -1,7 +1,7 @@
 {
  "task_id": 66,
  "title": "0 이상 숫자 개수 세기",
- "description": "숫자 리스트 list를 입력받아 0을 포함한 양수(0 이상)의 개수를 반환하는 함수 pos_count(list)를 작성하세요.",
+ "description": "숫자 리스트 list를 입력받아 0 이상인 원소의 개수를 정수로 반환하는 함수 pos_count(list)를 작성하세요.",
  "func": "pos_count",
  "arity": 1,
  "reference_code": "def pos_count(list):\n  pos_count= 0\n  for num in list: \n    if num >= 0: \n      pos_count += 1\n  return pos_count\n",

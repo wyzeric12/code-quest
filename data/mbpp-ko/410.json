@@ -1,7 +1,7 @@
 {
  "task_id": 410,
  "title": "혼합 리스트 최솟값",
- "description": "문자열과 정수가 섞인 리스트 listval을 입력받아 그중 가장 작은 정수를 반환하는 함수 min_val(listval)을 작성하세요.",
+ "description": "문자열과 정수로 이루어지고 정수가 하나 이상 들어 있는 리스트 listval을 입력받아 그중 가장 작은 정수를 반환하는 함수 min_val(listval)을 작성하세요.",
  "func": "min_val",
  "arity": 1,
  "reference_code": "def min_val(listval):\n     min_val = min(i for i in listval if isinstance(i, int))\n     return min_val\n",

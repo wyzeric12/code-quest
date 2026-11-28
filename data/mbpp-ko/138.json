@@ -1,7 +1,7 @@
 {
  "task_id": 138,
  "title": "2의 거듭제곱 합 판별",
- "description": "정수 n이 2, 4, 8, …처럼 1보다 큰 2의 거듭제곱들의 합으로 나타낼 수 있으면 True, 아니면 False를 반환하는 함수 is_Sum_Of_Powers_Of_Two(n)을 작성하세요. 0은 True로 봅니다.",
+ "description": "0 이상의 정수 n이 2, 4, 8, …처럼 1보다 큰 2의 거듭제곱들의 합으로 나타낼 수 있으면 True, 아니면 False를 반환하는 함수 is_Sum_Of_Powers_Of_Two(n)을 작성하세요. 0은 True로 봅니다.",
  "func": "is_Sum_Of_Powers_Of_Two",
  "arity": 1,
  "reference_code": "def is_Sum_Of_Powers_Of_Two(n): \n    if (n % 2 == 1): \n        return False\n    else: \n        return True\n",

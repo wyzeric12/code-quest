@@ -1,7 +1,7 @@
 {
  "task_id": 420,
  "title": "짝수 세제곱의 합 구하기",
- "description": "음이 아닌 정수 n을 입력받아 처음 n개의 짝수 자연수(2, 4, ..., 2n)의 세제곱의 합을 정수로 반환하는 함수 cube_Sum(n)을 작성하세요. n이 0 이하이면 0을 반환합니다.",
+ "description": "음이 아닌 정수 n을 입력받아 처음 n개의 짝수 자연수(2, 4, ..., 2n)의 세제곱의 합을 정수로 반환하는 함수 cube_Sum(n)을 작성하세요. n이 0이면 0을 반환합니다.",
  "func": "cube_Sum",
  "arity": 1,
  "reference_code": "def cube_Sum(n): \n    sum = 0\n    for i in range(1,n + 1): \n        sum += (2*i)*(2*i)*(2*i) \n    return sum\n",

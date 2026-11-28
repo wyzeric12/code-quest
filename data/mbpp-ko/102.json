@@ -1,7 +1,7 @@
 {
  "task_id": 102,
- "title": "카멜 케이스로 변환하기",
- "description": "스네이크 케이스(snake_case) 문자열 word를 입력받아 첫 글자까지 대문자로 변환한 카멜 케이스(PascalCase) 문자열을 반환하는 함수 snake_to_camel(word)를 작성하세요.",
+ "title": "파스칼 케이스로 변환하기",
+ "description": "스네이크 케이스(snake_case) 문자열 word를 입력받아, 밑줄로 나뉜 각 단어의 첫 글자는 대문자·나머지는 소문자로 바꿔 이어 붙인 파스칼 케이스(PascalCase) 문자열을 반환하는 함수 snake_to_camel(word)를 작성하세요.",
  "func": "snake_to_camel",
  "arity": 1,
  "reference_code": "def snake_to_camel(word):\n        import re\n        return ''.join(x.capitalize() or '_' for x in word.split('_'))\n",

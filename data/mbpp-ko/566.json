@@ -1,7 +1,7 @@
 {
  "task_id": 566,
  "title": "각 자릿수의 합 구하기",
- "description": "0 이상의 정수 n을 입력받아 각 자릿수의 합을 정수로 반환하는 함수 sum_digits(n)을 작성하세요.",
+ "description": "0 이상의 정수 n(15자리 이하)을 입력받아 각 자릿수의 합을 정수로 반환하는 함수 sum_digits(n)을 작성하세요.",
  "func": "sum_digits",
  "arity": 1,
  "reference_code": "def sum_digits(n):\n  if n == 0:\n    return 0\n  else:\n    return n % 10 + sum_digits(int(n / 10))\n",

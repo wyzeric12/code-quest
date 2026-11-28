@@ -1,7 +1,7 @@
 {
  "task_id": 640,
  "title": "괄호와 내용 제거하기",
- "description": "문자열 리스트 items를 입력받아 첫 번째 문자열에서 괄호와 그 안의 내용(괄호 바로 앞 공백 하나 포함)을 제거한 문자열을 반환하는 함수 remove_parenthesis(items)를 작성하세요.",
+ "description": "비어 있지 않은 문자열 리스트 items를 입력받아 첫 번째 문자열에서 내용이 있는 소괄호 쌍과 그 내용을 제거한 문자열을 반환하는 함수 remove_parenthesis(items)를 작성하세요. 여는 괄호 바로 앞에 공백이 있으면 한 칸도 함께 제거합니다. 괄호는 중첩되지 않습니다.",
  "func": "remove_parenthesis",
  "arity": 1,
  "reference_code": "import re\ndef remove_parenthesis(items):\n for item in items:\n    return (re.sub(r\" ?\\([^)]+\\)\", \"\", item))\n",
