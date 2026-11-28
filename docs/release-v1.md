@@ -65,7 +65,7 @@ cd ..
 cd infra && sam build && sam deploy --stack-name cq-dev --region ap-northeast-2 --resolve-s3 \
   --capabilities CAPABILITY_IAM --confirm-changeset \
   --parameter-overrides Stage=dev HintModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 \
-    HintModelLabel=claude-haiku-4.5 GenModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 ReleaseId=r1 AllowedOrigin='*' \
+    HintModelLabel=claude-haiku-4.5 GenModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 ReleaseId=r1 \
   && cd ..
 ```
 
@@ -146,24 +146,28 @@ curl -s "$API/stages" | python -m json.tool                  # stages 5개 (숨�
 
 ## 3. 웹 화면을 실제 API에 연결
 
+> 2026-11-28 변경 (`docs/plan-changes.md` W01·W02): 웹 화면은 S3 웹사이트 버킷에 올리고, API의 CORS 허용 주소는
+> **그 웹사이트 주소 하나**다. `localhost:8000`에서는 실제 API를 부를 수 없다(브라우저가 막음). 로컬 확인은 모의 모드(`?mock=1`)로 한다.
+
 ```bash
-python scripts/web_config.py --stack $STACK      # ApiUrl을 config.js의 API_BASE에 넣고 MOCK_DEFAULT=false
-python scripts/web_config.py --show              # 지금 설정 확인
-python3 -m http.server 8000 --directory app/web --bind 127.0.0.1
+scripts/publish_web.sh $STACK --dry-run          # 올리지 않고 복사본 config.js 차이·명령만
+scripts/publish_web.sh $STACK                    # 복사본에 ApiUrl·MOCK_DEFAULT=false를 넣어 웹 버킷에 올림 (저장소 config.js는 그대로)
+aws cloudformation describe-stacks --stack-name $STACK --query "Stacks[0].Outputs[?OutputKey=='WebsiteUrl'].OutputValue" --output text
 ```
 
-윈도우 브라우저에서 `http://localhost:8000/` → 닉네임 → 문제 5개 → 버그 코드 그대로 제출(오답 + 힌트) → 고쳐서 제출(통과) → 기록.
+브라우저에서 위 `WebsiteUrl`(http://…s3-website.ap-northeast-2.amazonaws.com) → 닉네임 → 문제 → 버그 코드 그대로 제출(오답 + 힌트) → 고쳐서 제출(통과) → 기록.
+로컬 모의 확인: `python3 -m http.server 8000 --directory app/web --bind 127.0.0.1` 후 `http://localhost:8000/?mock=1`.
 
 | 하고 싶은 것 | 방법 |
 |---|---|
 | 파일은 그대로, 이 탭만 모의로 | `http://localhost:8000/?mock=1` |
-| 파일은 그대로, 이 탭만 실제 API로 | `http://localhost:8000/?mock=0` |
+| 웹사이트에서 이 탭만 모의로 | `WebsiteUrl` 뒤에 `?mock=1` (mock/ 폴더도 함께 올라간다) |
 | 기본을 모의로 되돌리기 | `python scripts/web_config.py --mock` (주소는 남김) |
 | 처음 상태로 완전히 되돌리기 | `git checkout app/web/config.js` |
 
 - 모의 모드에서 쓰던 player_id가 브라우저에 남아 있으면, 기록 화면 맨 아래 "이 브라우저에서 나가기" 후 새 닉네임으로 시작한다.
-- CORS는 배포 매개변수 `AllowedOrigin='*'`라 `localhost:8000`에서 그대로 된다. 웹 주소가 정해지면 그 주소로 좁힌다.
-- **커밋 전에** `git checkout app/web/config.js`로 되돌린다 (저장소 기본은 모의 모드. 실제 API 주소는 비밀은 아니지만 남이 호출하면 비용이 든다).
+- CORS 허용 주소는 템플릿이 웹 버킷 주소로 정한다(배포 매개변수 `AllowedOrigin`은 없앰). localhost는 허용하지 않는다.
+- `web_config.py --stack`으로 저장소 config.js를 바꿨다면 **커밋 전에** `git checkout app/web/config.js`로 되돌린다 (저장소 기본은 모의 모드. 실제 API 주소는 비밀은 아니지만 남이 호출하면 비용이 든다).
 - (선택) 화면 캡처를 `docs/evidence/v1-web/`에 둔다 (작업 06 증거와 같은 5장, 이번에는 실제 API).
 
 ---
@@ -257,4 +261,5 @@ E2E가 확인하는 것 (문제 5개 각각):
 
 ### 비용을 멈추려면
 
-시연이 끝나면 `docs/plan.md` 7장 정리 순서를 따른다 (`sam delete` 등, 사람이 실행). 버킷은 `Retain`이라 따로 비워 지운다.
+시연이 끝나면 `docs/plan.md` 7장 정리 순서를 따른다 (`sam delete` 등, 사람이 실행). 데이터 버킷은 `Retain`이라 따로 비워 지운다.
+웹 버킷은 `sam delete`가 지우지만 **비어 있어야** 하므로 먼저 비운다 (`docs/human-todo.md` W-5).

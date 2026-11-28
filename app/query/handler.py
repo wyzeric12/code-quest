@@ -16,10 +16,13 @@ RECOMMEND_MAX = 3
 
 
 def _resp(code, body):
-    # Lambda 프록시 통합에서는 CORS 헤더를 Lambda가 붙여야 한다 (허용 주소는 템플릿의 AllowedOrigin)
+    # Lambda 프록시 통합에서는 CORS 헤더를 Lambda가 붙여야 한다. 허용 주소는 웹사이트 주소 하나(템플릿이
+    # WebBucket.WebsiteURL을 ALLOWED_ORIGIN으로 넘김). 값이 없으면 헤더를 붙이지 않는다 — '*'로 열지 않는다.
+    headers = {"Content-Type": "application/json"}
+    if os.environ.get("ALLOWED_ORIGIN"):
+        headers["Access-Control-Allow-Origin"] = os.environ["ALLOWED_ORIGIN"]
     return {"statusCode": code,
-            "headers": {"Content-Type": "application/json",
-                        "Access-Control-Allow-Origin": os.environ.get("ALLOWED_ORIGIN", "*")},
+            "headers": headers,
             "body": json.dumps(body, ensure_ascii=False)}
 
 

@@ -309,9 +309,45 @@ plan.md는 원본 그대로 두고, 코드·템플릿·워크플로를 바꾼 �
 | 바꾼 것 | "설계가 바뀌었으면 `docs/plan.md`나 `docs/specs/`도 같이 고치고" → "설계가 바뀌었으면 `docs/plan.md`·`docs/tasks/`는 고치지 말고 `docs/plan-changes.md` '제안'에 적고, `docs/specs/`는 팀 확인 후 고치고" |
 | 지침과의 관계 | 작업 규칙 변경 (사람 결정). plan.md·tasks 내용은 그대로 |
 
+### W01. 웹 화면 S3 정적 호스팅
+
+| | |
+|---|---|
+| 지침 | 4.1 "웹 화면: HTML + 바닐라 JS + CodeMirror 6 (CDN), S3 정적 호스팅", 4.2 "[웹 화면 S3] --HTTPS--> [API Gateway]" |
+| 바꾼 것 | 템플릿 `WebBucket`(웹사이트 설정, index.html) + `WebBucketPolicy`(이 버킷 객체 `s3:GetObject`만 공개) + 출력 `WebsiteUrl`·`WebBucketName`. 게시 `scripts/publish_web.sh`(복사본 config.js만 실제 API로, `--dry-run`) |
+| 지침과의 관계 | **지침대로 구현** (지금까지 웹 화면은 로컬 `http.server`로만 열었다). CloudFront를 쓰지 않는 S3 웹사이트 엔드포인트는 사람 결정 |
+| 근거 | D w-4·w-6·w-7, 시험 `tests/test_web_hosting.py` |
+
+### W02. CORS 허용 주소 = 웹사이트 주소 하나
+
+| | |
+|---|---|
+| 지침 | 원본에 CORS 문장 없음. 작업 03 결정 22b "`AllowedOrigin='*'`, 웹 배포 주소가 정해지면 좁힘" |
+| 바꾼 것 | API Gateway(`Cors`·GatewayResponses)와 조회·접수 Lambda 응답 헤더 모두 `WebBucket.WebsiteURL`. `AllowedOrigin` 파라미터·`ALLOWED_ORIGIN` 변수 폐지, 코드 기본값 `'*'` 제거 |
+| 지침과의 관계 | **명세 공백 채움**. 처음 지시의 "dev만 localhost:8000 추가"는 사람이 취소(SAM Cors가 주소 하나만 받음, D w-1). 그래서 로컬 화면은 실제 API를 부를 수 없고 모의 모드로만 확인한다 (작업 06 완료 기준과 같음) |
+| 근거 | D w-1~w-3, 시험 `test_c01`·`test_c02` |
+
+### W03. 웹 화면 자체는 HTTP
+
+| | |
+|---|---|
+| 지침 | 4.2 "[웹 화면 S3] --HTTPS--> [API Gateway]" |
+| 내용 | 화면 → API 호출은 HTTPS(API Gateway 주소)라 그림의 화살표와 같다. 다만 S3 웹사이트 엔드포인트는 **화면 파일 자체를 HTTP로만** 내보낸다 (`http://…s3-website.ap-northeast-2.amazonaws.com`) |
+| 지침과의 관계 | **명세 공백 채움** (원본은 화면 전송 방식은 정하지 않음). 사람 결정(CloudFront 안 씀)의 결과. 화면 파일에는 비밀이 없고 player_id만 브라우저 localStorage에 둔다. HTTPS가 필요해지면 CloudFront를 다시 결정 (제안 P3) |
+| 근거 | D w-5 |
+
+### W04. 정리 순서에 웹 버킷
+
+| | |
+|---|---|
+| 지침 | 7장 정리 순서 "`sam delete` → S3 버전까지 비우고 삭제 → …" |
+| 내용 | 웹 버킷은 `DeletionPolicy: Delete`라 `sam delete`가 지우지만 비어 있어야 해서, **`sam delete` 전에** 비운다 (`docs/human-todo.md` W-5). 데이터 버킷은 원래 순서 그대로 |
+| 지침과의 관계 | 지침 순서를 지키기 위한 추가 단계 (구현 설명) |
+
 ## 제안 (plan.md·docs/tasks/를 바꾸고 싶을 때 여기에만 적는다)
 
 | # | 날짜 | 제안 | 이유 | 상태 |
 |---|---|---|---|---|
 | P1 | 2026-11-28 | 위 "지침과 다른 결정" 5개를 팀이 검토해 plan.md에 반영할지, 코드를 원본대로 되돌릴지 정한다 | 지침 원본과 구현이 어긋난 상태 | 일부 결정: C11·C13·C22(prod)는 지침대로 수정(F02~F04). **C04·C18, C22(LLM), C24는 대기** |
 | P2 | 2026-11-28 | CLAUDE.md·AGENTS.md 작업 방식 5번("설계가 바뀌었으면 `docs/plan.md`나 `docs/specs/`도 같이 고치고")을 "`docs/plan-changes.md`에 제안으로 적고"로 바꾼다 | `docs/decisions-auto.md` 맨 위 규칙(plan.md 수정 금지)과 충돌 | **해결됨** (2026-11-28 사람 결정, F05) |
+| P3 | 2026-11-28 | 웹 화면을 HTTPS로 내보내야 하면(보고서·심사 요구 등) CloudFront + OAC로 바꾸고 웹 버킷을 다시 공개 차단 | S3 웹사이트 엔드포인트는 HTTP만 (W03) | 팀 결정 대기 (지금은 사람 결정대로 웹사이트 엔드포인트) |

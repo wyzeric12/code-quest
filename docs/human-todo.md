@@ -64,7 +64,7 @@ done
 | environment | 보호 규칙 | 시크릿 | 변수 |
 |---|---|---|---|
 | `dev` | 배포 브랜치: `main`만 | `AWS_DEPLOY_ROLE_ARN` = dev 역할 ARN | (저장소 변수를 씀) |
-| `prod` | **승인자 지정(Required reviewers)**, 배포 브랜치: `main`만 | `AWS_DEPLOY_ROLE_ARN` = prod 역할 ARN | 필요하면 prod용 `ALLOWED_ORIGIN` |
+| `prod` | **승인자 지정(Required reviewers)**, 배포 브랜치: `main`만 | `AWS_DEPLOY_ROLE_ARN` = prod 역할 ARN | (없음. CORS 주소는 템플릿이 웹 버킷 주소로 정함 — W-1) |
 
 저장소 Settings › Secrets and variables › Actions › Variables (저장소 변수)
 
@@ -72,7 +72,7 @@ done
 |---|---|
 | `HINT_MODEL_ID` | `global.anthropic.claude-haiku-4-5-20251001-v1:0` (필수) |
 | `RELEASE_ID` | `r1` (없으면 `r1`) |
-| `ALLOWED_ORIGIN` | `*` (없으면 `*`) |
+| ~~`ALLOWED_ORIGIN`~~ | 2026-11-28 폐지 (W-1). 설정돼 있으면 지워도 된다: `gh variable delete ALLOWED_ORIGIN` |
 
 ```bash
 gh variable set HINT_MODEL_ID --body 'global.anthropic.claude-haiku-4-5-20251001-v1:0'
@@ -200,7 +200,7 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
     --capabilities CAPABILITY_IAM --confirm-changeset \
     --parameter-overrides Stage=dev HintModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 \
       HintModelLabel=claude-haiku-4.5 GenModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 \
-      ReleaseId=r2 AllowedOrigin='*' && cd ..
+      ReleaseId=r2 && cd ..
   ```
   (`ReleaseId`는 지금 게시된 릴리스에 맞춘다. r2 게시를 했다면 `r2`)
   - 배포가 새로 만드는 것: Lambda `cq-dev-factory`, 역할 `FactoryRole`, 로그 그룹 `/aws/lambda/cq-dev-factory`. 부르지 않으면 비용 없음.
@@ -221,3 +221,39 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
   - 부르는 API: `lambda:InvokeFunction`(사람 자격 증명). 팩토리 Lambda 자신은 `bedrock:InvokeModel`(생성 모델 1개)·채점 Lambda 호출·seeds/ 읽기·problems/ 쓰기·Problems만
 - [ ] f-5. main push 후 `deploy-prod`(승인 후)에서 "스모크 시험 (prod 배포본)" → "원격 공격 시험 (prod 배포본)"이 돌고 아티팩트 `attack-prod`가 남는지.
   prod 배포 역할에 추가 권한은 필요 없다 (스모크와 같은 `lambda:InvokeFunction` `cq-prod-grader`). 공격 시험 비용: 채점 Lambda 약 25회(무한 루프 등으로 최대 약 5초씩) — 1센트 미만
+
+## 웹 화면 S3 정적 호스팅 (2026-11-28)
+
+근거: `docs/plan-changes.md` W01~W04, `docs/decisions-auto.md` w-1~w-9. 방식: S3 웹사이트 엔드포인트(CloudFront 없음, 사람 결정).
+
+- [ ] W-1. **배포 매개변수에서 `AllowedOrigin`을 뺀다** (템플릿에서 없앴다. 남아 있으면 배포가 "parameter does not exist"로 실패).
+  로컬 `infra/samconfig.toml`의 `parameter_overrides`에서 `AllowedOrigin="*"`를 지운다. 워크플로는 이미 넘기지 않는다
+  ```bash
+  cd infra && sam build && sam deploy --stack-name cq-dev --region ap-northeast-2 --resolve-s3 \
+    --capabilities CAPABILITY_IAM --confirm-changeset \
+    --parameter-overrides Stage=dev HintModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 \
+      HintModelLabel=claude-haiku-4.5 GenModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 ReleaseId=r2 && cd ..
+  ```
+- [ ] W-2. **배포 전 확인: 계정 단위 S3 퍼블릭 액세스 차단.** 켜져 있으면 웹 버킷 정책(공개 읽기)을 만들 수 없어 배포가 실패한다 (읽기 전용 조회)
+  ```bash
+  aws s3control get-public-access-block --account-id "$(aws sts get-caller-identity --query Account --output text)"
+  ```
+  `BlockPublicPolicy`·`RestrictPublicBuckets`가 `true`면 팀이 정한다: 계정 설정을 끄면 다른 버킷도 공개 정책을 쓸 수 있게 되므로,
+  끄기 전에 다른 버킷이 없는지 확인. 끄지 않기로 하면 S3 웹사이트 방식은 쓸 수 없다 (CloudFront 방식으로 다시 결정)
+- [ ] W-3. 배포 역할(OIDC)이 웹 버킷을 만들 수 있는지: `s3:CreateBucket`·`PutBucketWebsite`·`PutBucketPolicy`·`PutBucketPublicAccessBlock`·
+  `PutBucketOwnershipControls`·`PutEncryptionConfiguration`(+삭제용 `DeleteBucket`·`DeleteBucketPolicy`)을 스택이 만드는 버킷 이름(`cq-*-webbucket-*`)에 (`infra/oidc/README.md`)
+- [ ] W-4. **웹 화면 올리기** (사람 자격 증명, 웹 버킷만 씀)
+  ```bash
+  scripts/publish_web.sh cq-dev --dry-run     # AWS 안 부름: 복사본 config.js 차이와 실행할 명령
+  scripts/publish_web.sh cq-dev               # 올림. 끝에 WebsiteUrl 출력
+  ```
+  브라우저에서 `WebsiteUrl`로 닉네임 → 제출 → 힌트 → 기록이 되는지(CORS 오류가 콘솔에 없는지) 확인. 캡처는 `docs/evidence/`.
+  prod도 같은 방식 (`scripts/publish_web.sh cq-prod`). 비용: 파일 26개·수십 KB → 저장 $0.01 미만/월, 요청·전송은 시연 규모에서 1센트 미만
+- [ ] W-5. **정리할 때 웹 버킷 비우기 → 그다음 `sam delete`** (plan 7장 정리 순서의 "S3 버전까지 비우고 삭제"에 웹 버킷도 포함).
+  웹 버킷은 버전 관리를 켜지 않았으므로 객체만 지우면 된다
+  ```bash
+  WEB=$(aws cloudformation describe-stacks --stack-name cq-dev --query "Stacks[0].Outputs[?OutputKey=='WebBucketName'].OutputValue" --output text)
+  aws s3 rm "s3://$WEB" --recursive
+  sam delete --stack-name cq-dev --region ap-northeast-2      # 웹 버킷(DeletionPolicy Delete)은 여기서 지워진다
+  ```
+  데이터 버킷(`BucketName`, `Retain`)은 원래 순서대로 버전까지 비우고 따로 지운다. prod도 같은 순서

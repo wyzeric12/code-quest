@@ -107,3 +107,20 @@
 | f-8 | 로컬 `python -m factory.generate --via-lambda <함수> --version v{n}`: `--run` 없으면 부를 목록만(건식), 있으면 씨앗마다 1번 호출. 기존 로컬 `--run`(파일로 출력)은 그대로 | `--via-lambda`만으로 바로 호출 | 다른 스크립트와 같은 "건식 기본, 실제 호출은 --run" 규칙 |
 | f-9 | prod 배포 뒤에도 스모크 → 원격 공격 시험(`--no-timing`, `--check-network` 없음), 결과 아티팩트 `attack-prod` | prod는 스모크만 (q-6) | plan 7장 "CI 매 배포" 원문. q-6을 대체한다. prod 배포 역할에 필요한 권한은 스모크와 같음(`lambda:InvokeFunction` `cq-prod-grader`) |
 | f-10 | 시험: 팩토리 핸들러는 moto(S3·DynamoDB) + Stubber(Converse·Invoke). 채점 Lambda 응답은 시험 안에서 로컬 채점기로 미리 만들어 넣음 | moto Lambda(도커 필요) | 도커 없이 돌고, 게이트가 실제 채점 결과로 판정하는지 확인된다 |
+
+## 웹 화면 S3 정적 호스팅 (2026-11-28)
+
+사람 요청: plan 4.1 "웹 화면: S3 정적 호스팅"·4.2 "[웹 화면 S3] --HTTPS--> [API Gateway]"를 지침대로. 방식은 사람 결정(S3 웹사이트 엔드포인트, CloudFront 없음).
+지침과의 관계는 `docs/plan-changes.md` W01~W04.
+
+| # | 정한 것 | 다른 선택지 | 이유 |
+|---|---|---|---|
+| w-1 | **사람 결정 (지시 변경):** CORS 허용 주소는 dev·prod 모두 **웹사이트 주소 하나**. 처음 지시의 "Stage=dev일 때만 `http://localhost:8000`도 허용"은 **취소**됐다. 로컬 확인은 작업 06 완료 기준대로 모의 모드(`?mock=1`) | dev만 localhost 추가 | API Gateway의 SAM `Cors`(OPTIONS 프리플라이트)와 GatewayResponses는 허용 주소를 고정값 하나만 받는다. 화면의 POST는 `Content-Type: application/json`이라 프리플라이트가 필요해서 두 주소를 함께 허용할 수 없었고, 에이전트가 질문해 사람이 정했다 |
+| w-2 | 허용 주소는 파라미터가 아니라 템플릿이 `!GetAtt WebBucket.WebsiteURL`로 정한다. `AllowedOrigin` 파라미터(기본 `'*'`, 작업 03 결정 22b)와 워크플로의 `ALLOWED_ORIGIN` 변수를 없앰 | 파라미터를 남기고 기본값만 바꿈 | 배포할 때 실수로 `'*'`를 다시 넣을 길을 없앤다. 웹사이트 주소는 버킷 이름에서 정해져 사람이 따로 알 필요가 없다 |
+| w-3 | 조회·접수 Lambda는 `ALLOWED_ORIGIN`이 없으면 CORS 헤더를 붙이지 않는다 (기존 코드 기본값 `'*'` 제거) | 기본값 `'*'` 유지 | "`'*'`가 아님"을 코드 기본값까지 지킨다. 로컬 시험은 같은 출처·모의라 영향 없음 (`test_c02`) |
+| w-4 | 웹 버킷 공개는 버킷 정책 한 줄(`s3:GetObject`, `${WebBucket.Arn}/*`)뿐. ACL은 차단(`BlockPublicAcls`·`IgnorePublicAcls` true, `BucketOwnerEnforced`), 목록 보기(`ListBucket`) 없음 | 공개 차단 4개 모두 끔 | 요청 "s3:GetObject만". 공개 정책을 쓰려면 `BlockPublicPolicy`·`RestrictPublicBuckets`만 꺼야 한다 |
+| w-5 | 웹 버킷에는 데이터 버킷의 "TLS 아니면 거부" 정책을 걸지 않음 | 같은 Deny 정책 | S3 웹사이트 엔드포인트는 HTTP만 지원해 Deny를 걸면 화면이 열리지 않는다. 화면 → API 요청은 그대로 HTTPS(API Gateway). 화면 자체가 HTTP인 점은 W03에 기록 |
+| w-6 | 웹 버킷 `DeletionPolicy: Delete`, 버전 관리 없음, SSE-S3 암호화, `ErrorDocument: index.html` | 데이터 버킷처럼 `Retain`·버전 관리 | 내용은 `app/web`에서 언제든 다시 올릴 수 있다. 정리 때 비우면 `sam delete`가 지운다 (human-todo W-5). 화면은 해시 라우팅이라 다른 경로가 없다 |
+| w-7 | `scripts/publish_web.sh`: 임시 복사본의 config.js만 `scripts/web_config.py --url … --file`로 바꾸고 `aws s3 sync --delete --cache-control no-cache`. `mock/`도 함께 올려 웹사이트에서도 `?mock=1`이 된다. `--dry-run`은 AWS를 하나도 부르지 않는다(스택 출력도 안 읽고 자리표시 사용) | 스택 출력은 건식에서도 읽음, mock/ 제외 | 건식을 자격 증명 없이도 확인할 수 있게(시험 `test_p02`). 주소 형식 검사를 기존 web_config.py와 같게. no-cache: 다시 올렸을 때 브라우저가 옛 config.js를 쓰지 않게 |
+| w-8 | `web_config.py`에 `--file` 옵션만 추가 (기본은 저장소 config.js 그대로) | 셸에서 sed로 바꿈 | 기존 시험(`test_v06`) 동작 유지, 정규식 한 곳 |
+| w-9 | 계정 단위 S3 퍼블릭 액세스 차단이 켜져 있으면 배포가 실패한다는 점을 human-todo W-2에 둠 (에이전트는 조회하지 않음) | 템플릿에서 우회 | 계정 설정은 사람이 정할 일. 끄는 것은 다른 버킷에도 영향 |

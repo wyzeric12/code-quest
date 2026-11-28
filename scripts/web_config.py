@@ -4,6 +4,7 @@
   python scripts/web_config.py --url https://….execute-api.ap-northeast-2.amazonaws.com/dev
   python scripts/web_config.py --mock               # 모의 모드로 되돌림 (API_BASE는 그대로)
   python scripts/web_config.py --show               # 지금 설정 보기
+  python scripts/web_config.py --url … --file /tmp/x/config.js   # 다른 파일(복사본)을 바꿈 (scripts/publish_web.sh가 씀)
 
 --stack은 cloudformation:DescribeStacks(읽기 전용)만 부른다. 사람 자격 증명으로 실행한다.
 config.js의 다른 줄은 건드리지 않는다. 완전히 처음 상태로: git checkout app/web/config.js
@@ -50,8 +51,9 @@ def main(argv=None, path=CONFIG):
     g.add_argument("--url", help="API 주소를 직접")
     g.add_argument("--mock", action="store_true", help="모의 모드로 되돌림")
     g.add_argument("--show", action="store_true")
+    ap.add_argument("--file", help="바꿀 config.js (기본: 저장소의 app/web/config.js)")
     a = ap.parse_args(argv)
-    path = pathlib.Path(path)
+    path = pathlib.Path(a.file or path)
     text = path.read_text(encoding="utf-8")
     if a.show:
         print(show(text))

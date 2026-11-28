@@ -34,10 +34,6 @@ Parameters:
     Type: String
     Default: r1
     Description: 접수 Lambda가 읽을 릴리스 매니페스트 (S3 releases/{ReleaseId}/manifest.json)
-  AllowedOrigin:
-    Type: String
-    Default: "*"
-    Description: CORS 허용 주소. 웹 화면 주소가 정해지면 그 주소로 좁힌다.
   DailyTokenLimit:
     Type: Number
     Default: 200000
@@ -85,6 +81,43 @@ Resources:
             Status: Enabled
             Prefix: submissions/
             ExpiredObjectDeleteMarker: true
+
+  # 웹 화면 전용 버킷 (plan 4.1 "웹 화면: S3 정적 호스팅", 4.2 "[웹 화면 S3] --HTTPS--> [API Gateway]").
+  # S3 웹사이트 엔드포인트를 쓴다 (CloudFront 없음, 사람 결정). 공개는 이 버킷의 객체 읽기(s3:GetObject)뿐이고,
+  # 데이터 버킷(Bucket: 문제·씨앗·릴리스·제출 코드)은 공개 차단 그대로다.
+  # 웹사이트 엔드포인트는 HTTP만 지원해서 데이터 버킷 같은 "TLS 아니면 거부" 정책을 걸지 않는다 (걸면 화면이 안 열림).
+  # 화면에서 API로 가는 요청은 그대로 HTTPS다. 내용은 scripts/publish_web.sh로 올리며, 지울 때는 먼저 비운다 (docs/human-todo.md).
+  WebBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html          # 화면은 해시 라우팅(#/stages)이라 다른 경로는 없다. 잘못된 경로도 첫 화면으로
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      # ACL로는 공개하지 않는다(ACL 차단). 공개 읽기는 아래 버킷 정책 한 줄로만 연다.
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+
+  WebBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadWebFiles
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${WebBucket.Arn}/*"
 
   BucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -490,7 +523,7 @@ Resources:
           PROBLEMS_TABLE: !Ref ProblemsTable
           SUBMISSIONS_TABLE: !Ref SubmissionsTable
           PROGRESS_TABLE: !Ref ProgressTable
-          ALLOWED_ORIGIN: !Ref AllowedOrigin
+          ALLOWED_ORIGIN: !GetAtt WebBucket.WebsiteURL     # CORS 허용 주소 = 웹사이트 주소 하나
       Events:
         Stages: { Type: Api, Properties: { RestApiId: !Ref Api, Path: /stages, Method: GET } }
         Stage: { Type: Api, Properties: { RestApiId: !Ref Api, Path: "/stages/{id}", Method: GET } }
@@ -512,7 +545,7 @@ Resources:
           RELEASE_ID: !Ref ReleaseId
           STATE_MACHINE_ARN: !Ref SubmissionStateMachine
           PROGRESS_TABLE: !Ref ProgressTable
-          ALLOWED_ORIGIN: !Ref AllowedOrigin
+          ALLOWED_ORIGIN: !GetAtt WebBucket.WebsiteURL     # CORS 허용 주소 = 웹사이트 주소 하나
       Events:
         Submit:
           Type: Api
@@ -621,7 +654,7 @@ Resources:
       MethodSettings:
         - { ResourcePath: "/*", HttpMethod: "*", ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 }
       Cors:
-        AllowOrigin: !Sub "'${AllowedOrigin}'"
+        AllowOrigin: !Sub "'${WebBucket.WebsiteURL}'"   # 웹사이트 주소 하나 (docs/plan-changes.md W02)
         AllowMethods: "'GET,POST,OPTIONS'"
         AllowHeaders: "'Content-Type'"
         MaxAge: "'600'"
@@ -630,21 +663,21 @@ Resources:
         BAD_REQUEST_BODY:
           StatusCode: "400"
           ResponseParameters:
-            Headers: { Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'" }
+            Headers: { Access-Control-Allow-Origin: !Sub "'${WebBucket.WebsiteURL}'" }
           ResponseTemplates:
             application/json: '{"request_id": "$context.requestId", "error": "BAD_REQUEST", "detail": "$context.error.validationErrorString"}'
         THROTTLED:
           StatusCode: "429"
           ResponseParameters:
-            Headers: { Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'" }
+            Headers: { Access-Control-Allow-Origin: !Sub "'${WebBucket.WebsiteURL}'" }
           ResponseTemplates:
             application/json: '{"request_id": "$context.requestId", "error": "RATE_LIMITED"}'
         DEFAULT_4XX:
           ResponseParameters:
-            Headers: { Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'" }
+            Headers: { Access-Control-Allow-Origin: !Sub "'${WebBucket.WebsiteURL}'" }
         DEFAULT_5XX:
           ResponseParameters:
-            Headers: { Access-Control-Allow-Origin: !Sub "'${AllowedOrigin}'" }
+            Headers: { Access-Control-Allow-Origin: !Sub "'${WebBucket.WebsiteURL}'" }
       # 요청 크기 제한: REST API에는 본문 크기 설정이 없어 필드 길이로 막는다.
       # code 2,000자(CODE_TOO_LONG)·닉네임 규칙(INVALID_NICKNAME)은 접수 Lambda가 명세의 오류 코드로 답하도록
       # 여기서는 그보다 넉넉한 상한만 둔다.
@@ -758,6 +791,12 @@ Outputs:
   BucketName:
     Description: 문제·씨앗·릴리스·제출 코드 버킷
     Value: !Ref Bucket
+  WebsiteUrl:
+    Description: 웹 화면 주소 (S3 웹사이트 엔드포인트, HTTP). CORS 허용 주소와 같다
+    Value: !GetAtt WebBucket.WebsiteURL
+  WebBucketName:
+    Description: 웹 화면 버킷 (scripts/publish_web.sh가 올린다)
+    Value: !Ref WebBucket
   FactoryFunctionName:
     Description: 팩토리 함수 이름 (python -m factory.generate --via-lambda 에 넘긴다)
     Value: !Ref FactoryFunction
