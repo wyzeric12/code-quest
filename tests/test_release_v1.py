@@ -117,6 +117,34 @@ def test_v02_release_publishes_five_problems(released):
     assert s3.get_object(Bucket=S.BUCKET, Key=p["reference_s3"])["ContentLength"] > 0     # 힌트 Lambda가 읽는 곳
 
 
+@linux_only
+def test_v08_r2_release_keeps_handmade_five(released, tmp_path):
+    """r1(손으로 만든 5개, problems/v1, build/) 게시 뒤 다른 폴더의 v2 후보를 등록·승인해 r2를 만들어도
+    r2 매니페스트에 5개가 그대로 있다. 거절한 후보는 candidate로 남고 학생 화면에 안 나온다."""
+    import app.query.handler as Q
+    from app.intake.adapters import s3_problem_loader
+    ddb, s3, approved, _ = released
+    d2 = tmp_path / "candidates-v2"
+    src = json.loads((tmp_path / "problems" / "v1" / f"{approved[0]}.json").read_text(encoding="utf-8"))
+    (d2 / "problems" / "v2").mkdir(parents=True)
+    for k in (1, 2):
+        p = {**src, "problem_id": f"mbpp-777-{k}", "problem_version": "problems/v2", "status": "candidate"}
+        (d2 / "problems" / "v2" / f"{p['problem_id']}.json").write_text(json.dumps(p, ensure_ascii=False), encoding="utf-8")
+    done, skipped = A.register_candidates(d2, "v2", s3, ddb, S.BUCKET, S.TABLES["Problems"])
+    assert done == ["mbpp-777-1", "mbpp-777-2"] and skipped == []
+    query = Q.build(ddb, s3)
+    stages = lambda: [x["problem_id"] for x in json.loads(query({"httpMethod": "GET", "resource": "/stages"})["body"])["stages"]]  # noqa: E731
+    assert stages() == approved                                                   # candidate 2개는 안 보임
+    A.review(d2 / "problems" / "v2", lambda q: "y" if q.startswith("mbpp-777-1") else "n", show=lambda s: None)
+    assert A.publish(d2, "v2", "r2", s3, ddb, S.BUCKET, S.TABLES["Problems"]) == ["mbpp-777-1"]
+    m = json.loads(s3.get_object(Bucket=S.BUCKET, Key="releases/r2/manifest.json")["Body"].read())
+    assert m["release_id"] == "r2"
+    assert m["problems"] == {**{i: f"problems/v1/{i}.json" for i in approved}, "mbpp-777-1": "problems/v2/mbpp-777-1.json"}
+    assert stages() == approved + ["mbpp-777-1"]
+    load = s3_problem_loader(s3, S.BUCKET, "r2")
+    assert all(load(i) for i in approved) and load("mbpp-777-2") is None        # 접수 Lambda(r2)도 5개를 찾음
+
+
 # ---------------------------------------------------------------- 4단계: E2E 스크립트 (모의)
 @linux_only
 def test_v03_e2e_scenario_all_ok_against_local_api(released, tmp_path):

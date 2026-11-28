@@ -1,0 +1,59 @@
+{
+ "task_id": 242,
+ "title": "문자열 문자 개수 세기",
+ "description": "문자열 str1을 입력받아 공백을 포함한 전체 문자의 개수를 세어 정수로 반환하는 함수 count_charac(str1)을 작성하세요.",
+ "func": "count_charac",
+ "arity": 1,
+ "reference_code": "def count_charac(str1):\n total = 0\n for i in str1:\n    total = total + 1\n return total\n",
+ "tests": [
+  {
+   "args": [
+    "python programming"
+   ],
+   "expected": 18,
+   "public": true
+  },
+  {
+   "args": [
+    "language"
+   ],
+   "expected": 8,
+   "public": true
+  },
+  {
+   "args": [
+    "words"
+   ],
+   "expected": 5,
+   "public": false
+  },
+  {
+   "args": [
+    ""
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    "hello world!"
+   ],
+   "expected": 12,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 242,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to count the total number of characters in a string."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_init"
+ ]
+}

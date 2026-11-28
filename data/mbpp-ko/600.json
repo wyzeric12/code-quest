@@ -1,0 +1,59 @@
+{
+ "task_id": 600,
+ "title": "짝수 여부 판별하기",
+ "description": "정수 n을 입력받아 짝수이면 True, 홀수이면 False를 반환하는 함수 is_Even(n)을 작성하세요.",
+ "func": "is_Even",
+ "arity": 1,
+ "reference_code": "def is_Even(n) : \n    if (n^1 == n+1) :\n        return True; \n    else :\n        return False;\n",
+ "tests": [
+  {
+   "args": [
+    1
+   ],
+   "expected": false,
+   "public": true
+  },
+  {
+   "args": [
+    2
+   ],
+   "expected": true,
+   "public": true
+  },
+  {
+   "args": [
+    3
+   ],
+   "expected": false,
+   "public": false
+  },
+  {
+   "args": [
+    0
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    14
+   ],
+   "expected": true,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 600,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to check whether the given number is even or not."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_operator"
+ ]
+}

@@ -1,0 +1,59 @@
+{
+ "task_id": 72,
+ "title": "두 제곱수의 차 판별하기",
+ "description": "정수 n을 입력받아 두 정수의 제곱의 차로 나타낼 수 있으면 True, 그렇지 않으면 False를 반환하는 함수 dif_Square(n)을 작성하세요.",
+ "func": "dif_Square",
+ "arity": 1,
+ "reference_code": "def dif_Square(n): \n    if (n % 4 != 2): \n        return True\n    return False\n",
+ "tests": [
+  {
+   "args": [
+    5
+   ],
+   "expected": true,
+   "public": true
+  },
+  {
+   "args": [
+    10
+   ],
+   "expected": false,
+   "public": true
+  },
+  {
+   "args": [
+    15
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    0
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    6
+   ],
+   "expected": false,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 72,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to check whether the given number can be represented as the difference of two squares or not."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_operator"
+ ]
+}

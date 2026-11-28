@@ -1,0 +1,59 @@
+{
+ "task_id": 102,
+ "title": "카멜 케이스로 변환하기",
+ "description": "스네이크 케이스(snake_case) 문자열 word를 입력받아 첫 글자까지 대문자로 변환한 카멜 케이스(PascalCase) 문자열을 반환하는 함수 snake_to_camel(word)를 작성하세요.",
+ "func": "snake_to_camel",
+ "arity": 1,
+ "reference_code": "def snake_to_camel(word):\n        import re\n        return ''.join(x.capitalize() or '_' for x in word.split('_'))\n",
+ "tests": [
+  {
+   "args": [
+    "python_program"
+   ],
+   "expected": "PythonProgram",
+   "public": true
+  },
+  {
+   "args": [
+    "python_language"
+   ],
+   "expected": "PythonLanguage",
+   "public": true
+  },
+  {
+   "args": [
+    "programming_language"
+   ],
+   "expected": "ProgrammingLanguage",
+   "public": false
+  },
+  {
+   "args": [
+    "hello"
+   ],
+   "expected": "Hello",
+   "public": false
+  },
+  {
+   "args": [
+    "hello_world_example"
+   ],
+   "expected": "HelloWorldExample",
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 102,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to convert a snake case string to camel case string."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

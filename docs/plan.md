@@ -198,7 +198,7 @@
 4. `candidate` 등록 → 팀원 확인 후 `approved` → `problems/v{n}`과 릴리스 매니페스트.
 5. mutmut 규칙 기반 버그와 게이트 통과율 비교.
 
-**구현 (작업 09):** 로컬 스크립트 `factory/` — `seed.py`(번역본 → seeds/, 사람 검토·출처 필수) → `generate.py`(Bedrock, 사람이 `--run`) → `gate.py`(채점 Lambda 재사용, 거절 사유 코드) → `approve.py`(사람이 터미널에서 문제마다 y/n, 승인된 것만 `--publish`) · `mutants.py`(mutmut 방식 규칙 비교). 번역본 형식 `data/mbpp-ko/README.md`. 기준·판단 근거 `docs/decisions-auto.md` 09, 실행 순서 `docs/human-todo.md` 09. 팩토리 Lambda는 이번 버전에서 배포하지 않는다.
+**구현 (작업 09):** 로컬 스크립트 `factory/` — `seed.py`(번역본 → seeds/, 사람 검토·출처 필수) → `generate.py`(Bedrock, 사람이 `--run`) → `gate.py`(채점 Lambda 재사용, 거절 사유 코드) → `approve.py --register-candidates`(S3 `problems/v{n}` + Problems `candidate` 등록, 학생 화면엔 안 보임) → `approve.py --publish`(사람이 터미널에서 문제마다 y/n, y만 `approved`, 릴리스 매니페스트는 Problems의 approved 전체라 이전 릴리스 문제도 유지) · `mutants.py`(mutmut 방식 규칙 비교). 번역본 형식 `data/mbpp-ko/README.md`. 기준·판단 근거 `docs/decisions-auto.md` 09, 실행 순서 `docs/human-todo.md` 09. 팩토리 Lambda는 이번 버전에서 배포하지 않는다.
 
 ### 4.7 저장소 구조
 

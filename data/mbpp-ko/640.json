@@ -1,0 +1,69 @@
+{
+ "task_id": 640,
+ "title": "괄호와 내용 제거하기",
+ "description": "문자열 리스트 items를 입력받아 첫 번째 문자열에서 괄호와 그 안의 내용(괄호 바로 앞 공백 하나 포함)을 제거한 문자열을 반환하는 함수 remove_parenthesis(items)를 작성하세요.",
+ "func": "remove_parenthesis",
+ "arity": 1,
+ "reference_code": "import re\ndef remove_parenthesis(items):\n for item in items:\n    return (re.sub(r\" ?\\([^)]+\\)\", \"\", item))\n",
+ "tests": [
+  {
+   "args": [
+    [
+     "python (chrome)"
+    ]
+   ],
+   "expected": "python",
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "string(.abc)"
+    ]
+   ],
+   "expected": "string",
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "alpha(num)"
+    ]
+   ],
+   "expected": "alpha",
+   "public": false
+  },
+  {
+   "args": [
+    [
+     ""
+    ]
+   ],
+   "expected": "",
+   "public": false
+  },
+  {
+   "args": [
+    [
+     "hello (world)"
+    ]
+   ],
+   "expected": "hello",
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 640,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to remove the parenthesis and what is inbetween them from a string."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

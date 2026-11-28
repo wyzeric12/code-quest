@@ -1,0 +1,64 @@
+{
+ "task_id": 724,
+ "title": "거듭제곱 자릿수 합 구하기",
+ "description": "밑 base와 0 이상의 정수 지수 power를 입력받아 base를 power제곱한 수의 모든 자릿수 합을 정수로 반환하는 함수 power_base_sum(base, power)를 작성하세요.",
+ "func": "power_base_sum",
+ "arity": 2,
+ "reference_code": "def power_base_sum(base, power):\n    return sum([int(i) for i in str(pow(base, power))])\n",
+ "tests": [
+  {
+   "args": [
+    2,
+    100
+   ],
+   "expected": 115,
+   "public": true
+  },
+  {
+   "args": [
+    8,
+    10
+   ],
+   "expected": 37,
+   "public": true
+  },
+  {
+   "args": [
+    8,
+    15
+   ],
+   "expected": 62,
+   "public": false
+  },
+  {
+   "args": [
+    5,
+    0
+   ],
+   "expected": 1,
+   "public": false
+  },
+  {
+   "args": [
+    2,
+    10
+   ],
+   "expected": 7,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 724,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function that takes base and power as arguments and calculate the sum of all digits of the base to the specified power."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

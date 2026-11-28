@@ -1,0 +1,87 @@
+{
+ "task_id": 410,
+ "title": "혼합 리스트 최솟값",
+ "description": "문자열과 정수가 섞인 리스트 listval을 입력받아 그중 가장 작은 정수를 반환하는 함수 min_val(listval)을 작성하세요.",
+ "func": "min_val",
+ "arity": 1,
+ "reference_code": "def min_val(listval):\n     min_val = min(i for i in listval if isinstance(i, int))\n     return min_val\n",
+ "tests": [
+  {
+   "args": [
+    [
+     "Python",
+     3,
+     2,
+     4,
+     5,
+     "version"
+    ]
+   ],
+   "expected": 2,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "Python",
+     15,
+     20,
+     25
+    ]
+   ],
+   "expected": 15,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "Python",
+     30,
+     20,
+     40,
+     50,
+     "version"
+    ]
+   ],
+   "expected": 20,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     "only",
+     0
+    ]
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     12,
+     "text",
+     -4,
+     7,
+     "end"
+    ]
+   ],
+   "expected": -4,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 410,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to find the minimum value in a given heterogeneous list."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_condition"
+ ]
+}

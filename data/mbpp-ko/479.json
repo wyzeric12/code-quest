@@ -1,0 +1,59 @@
+{
+ "task_id": 479,
+ "title": "첫 번째 자릿수 구하기",
+ "description": "0 이상의 정수 n을 입력받아 가장 앞자리(최상위 자릿수) 숫자를 정수로 반환하는 함수 first_Digit(n)을 작성하세요.",
+ "func": "first_Digit",
+ "arity": 1,
+ "reference_code": "def first_Digit(n) :  \n    while n >= 10:  \n        n = n / 10 \n    return int(n)\n",
+ "tests": [
+  {
+   "args": [
+    123
+   ],
+   "expected": 1,
+   "public": true
+  },
+  {
+   "args": [
+    456
+   ],
+   "expected": 4,
+   "public": true
+  },
+  {
+   "args": [
+    12
+   ],
+   "expected": 1,
+   "public": false
+  },
+  {
+   "args": [
+    0
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    9876
+   ],
+   "expected": 9,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 479,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the first digit of a given number."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_operator"
+ ]
+}

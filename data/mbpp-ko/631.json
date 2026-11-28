@@ -1,0 +1,59 @@
+{
+ "task_id": 631,
+ "title": "공백과 밑줄 서로 바꾸기",
+ "description": "문자열 text를 입력받아 공백(' ')은 밑줄('_')로, 밑줄('_')은 공백(' ')으로 서로 바꾼 새 문자열을 반환하는 함수 replace_spaces(text)를 작성하세요.",
+ "func": "replace_spaces",
+ "arity": 1,
+ "reference_code": "def replace_spaces(text):\n  return \"\".join(\" \" if c == \"_\" else (\"_\" if c == \" \" else c) for c in text)\n",
+ "tests": [
+  {
+   "args": [
+    "Jumanji The Jungle"
+   ],
+   "expected": "Jumanji_The_Jungle",
+   "public": true
+  },
+  {
+   "args": [
+    "The_Avengers"
+   ],
+   "expected": "The Avengers",
+   "public": true
+  },
+  {
+   "args": [
+    "Fast and Furious"
+   ],
+   "expected": "Fast_and_Furious",
+   "public": false
+  },
+  {
+   "args": [
+    ""
+   ],
+   "expected": "",
+   "public": false
+  },
+  {
+   "args": [
+    "hello_world python"
+   ],
+   "expected": "hello world_python",
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 631,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to replace whitespaces with an underscore and vice versa in a given string."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_condition"
+ ]
+}

@@ -1,0 +1,76 @@
+{
+ "task_id": 798,
+ "title": "리스트 원소 총합 구하기",
+ "description": "숫자 리스트 arr을 입력받아 모든 원소의 합을 반환하는 함수 _sum(arr)을 작성하세요. 빈 리스트가 주어지면 0을 반환합니다.",
+ "func": "_sum",
+ "arity": 1,
+ "reference_code": "def _sum(arr):  \n    sum=0\n    for i in arr: \n        sum = sum + i      \n    return(sum)\n",
+ "tests": [
+  {
+   "args": [
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "expected": 6,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     15,
+     12,
+     13,
+     10
+    ]
+   ],
+   "expected": 50,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     0,
+     1,
+     2
+    ]
+   ],
+   "expected": 3,
+   "public": false
+  },
+  {
+   "args": [
+    []
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     -5,
+     10,
+     15
+    ]
+   ],
+   "expected": 20,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 798,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the sum of an array."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_init"
+ ]
+}

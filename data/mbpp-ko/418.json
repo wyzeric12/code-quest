@@ -1,0 +1,138 @@
+{
+ "task_id": 418,
+ "title": "최대 부분 리스트 찾기",
+ "description": "비어 있지 않은 2차원 리스트 lst를 입력받아 내부 리스트들을 원소 기준 사전순으로 비교했을 때 가장 큰 리스트를 반환하는 함수 Find_Max(lst)를 작성하세요.",
+ "func": "Find_Max",
+ "arity": 1,
+ "reference_code": "def Find_Max(lst): \n    maxList = max((x) for x in lst) \n    return maxList\n",
+ "tests": [
+  {
+   "args": [
+    [
+     [
+      "A"
+     ],
+     [
+      "A",
+      "B"
+     ],
+     [
+      "A",
+      "B",
+      "C"
+     ]
+    ]
+   ],
+   "expected": [
+    "A",
+    "B",
+    "C"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     [
+      1
+     ],
+     [
+      1,
+      2
+     ],
+     [
+      1,
+      2,
+      3
+     ]
+    ]
+   ],
+   "expected": [
+    1,
+    2,
+    3
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     [
+      1,
+      1
+     ],
+     [
+      1,
+      2,
+      3
+     ],
+     [
+      1,
+      5,
+      6,
+      1
+     ]
+    ]
+   ],
+   "expected": [
+    1,
+    5,
+    6,
+    1
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    [
+     [
+      0
+     ]
+    ]
+   ],
+   "expected": [
+    0
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    [
+     [
+      2,
+      1
+     ],
+     [
+      2,
+      3
+     ],
+     [
+      2,
+      3,
+      4
+     ]
+    ]
+   ],
+   "expected": [
+    2,
+    3,
+    4
+   ],
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 418,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the element of a list having maximum length."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

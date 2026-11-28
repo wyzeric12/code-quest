@@ -120,13 +120,14 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
   ```bash
   python -m factory.gate --seeds build/seeds --variants build/variants.jsonl --out build --version v1
   ```
-- [ ] 09-6. **팀 승인** (사람이 터미널에서, 문제마다 y/n). 승인 20개 이상이 14주차 목표 (plan 9장)
+- [ ] 09-6. **후보 등록** (질문 없음). S3 `problems/{version}/` + Problems `status=candidate`. 학생 화면에는 아직 안 나온다
   ```bash
-  python -m factory.approve --dir build --version v1 --release r1 --seeds build/seeds
+  python -m factory.approve --dir build --version v1 --release r1 --register-candidates --bucket $BUCKET --table cq-dev-Problems
   ```
-- [ ] 09-7. 게시 (승인된 것만 S3 `problems/`·`releases/r1/manifest.json`·Problems 테이블)
+- [ ] 09-7. **팀 승인 + 게시** (사람이 터미널에서, 문제마다 y/n). y만 Problems `approved`, n·빈 입력은 candidate 그대로.
+  매니페스트 `releases/{id}/manifest.json`은 Problems의 **approved 전체**(이전 릴리스 문제 포함). 승인 20개 이상이 14주차 목표 (plan 9장)
   ```bash
-  python -m factory.approve --dir build --version v1 --release r1 --publish --bucket $BUCKET --table cq-dev-Problems
+  python -m factory.approve --dir build --version v1 --release r1 --seeds build/seeds --publish --bucket $BUCKET --table cq-dev-Problems
   ```
   (게시만 다시 할 때도 승인 질문이 나온다. 이미 승인된 문제는 다시 묻지 않으니 `q`로 넘어가면 된다)
 - [ ] 09-8. 접수 Lambda가 읽을 릴리스 id: GitHub 변수 `RELEASE_ID=r1` (작업 07) 또는 `sam deploy --parameter-overrides ReleaseId=r1`

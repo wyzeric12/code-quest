@@ -1,0 +1,59 @@
+{
+ "task_id": 162,
+ "title": "감소 수열 합 구하기",
+ "description": "정수 n을 입력받아 n부터 시작해 2씩 감소하는 양의 정수들의 합(n + (n - 2) + ...)을 구해 정수로 반환하며, n이 1보다 작으면 0을 반환하는 함수 sum_series(n)을 작성하세요.",
+ "func": "sum_series",
+ "arity": 1,
+ "reference_code": "def sum_series(n):\n  if n < 1:\n    return 0\n  else:\n    return n + sum_series(n - 2)\n",
+ "tests": [
+  {
+   "args": [
+    6
+   ],
+   "expected": 12,
+   "public": true
+  },
+  {
+   "args": [
+    10
+   ],
+   "expected": 30,
+   "public": true
+  },
+  {
+   "args": [
+    9
+   ],
+   "expected": 25,
+   "public": false
+  },
+  {
+   "args": [
+    0
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    7
+   ],
+   "expected": 16,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 162,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to calculate the sum (n - 2*i) from i=0 to n // 2, for instance n + (n-2) + (n-4)... (until n-x =< 0)."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_operator"
+ ]
+}

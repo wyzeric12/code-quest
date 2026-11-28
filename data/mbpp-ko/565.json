@@ -1,0 +1,91 @@
+{
+ "task_id": 565,
+ "title": "문자열 문자 단위 분리",
+ "description": "문자열 word를 입력받아 문자열을 구성하는 각 문자를 하나씩 순서대로 담은 리스트를 반환하는 함수 split(word)를 작성하세요.",
+ "func": "split",
+ "arity": 1,
+ "reference_code": "def split(word): \n    return [char for char in word]\n",
+ "tests": [
+  {
+   "args": [
+    "python"
+   ],
+   "expected": [
+    "p",
+    "y",
+    "t",
+    "h",
+    "o",
+    "n"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    "Name"
+   ],
+   "expected": [
+    "N",
+    "a",
+    "m",
+    "e"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    "program"
+   ],
+   "expected": [
+    "p",
+    "r",
+    "o",
+    "g",
+    "r",
+    "a",
+    "m"
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    ""
+   ],
+   "expected": [],
+   "public": false
+  },
+  {
+   "args": [
+    "hello world"
+   ],
+   "expected": [
+    "h",
+    "e",
+    "l",
+    "l",
+    "o",
+    " ",
+    "w",
+    "o",
+    "r",
+    "l",
+    "d"
+   ],
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 565,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to split a string into characters."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

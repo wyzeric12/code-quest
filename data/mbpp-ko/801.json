@@ -1,0 +1,69 @@
+{
+ "task_id": 801,
+ "title": "세 정수 중 일치 개수 세기",
+ "description": "세 정수 x, y, z를 입력받아 서로 같은 정수의 개수를 정수로 반환하는 함수 test_three_equal(x, y, z)를 작성하세요. 세 수가 모두 다르면 0, 두 수가 같으면 2, 세 수가 모두 같으면 3을 반환합니다.",
+ "func": "test_three_equal",
+ "arity": 3,
+ "reference_code": "def test_three_equal(x,y,z):\n  result = set([x,y,z])\n  if len(result)==3:\n    return 0\n  else:\n    return 4-len(result)\n",
+ "tests": [
+  {
+   "args": [
+    1,
+    1,
+    1
+   ],
+   "expected": 3,
+   "public": true
+  },
+  {
+   "args": [
+    -1,
+    -2,
+    -3
+   ],
+   "expected": 0,
+   "public": true
+  },
+  {
+   "args": [
+    1,
+    2,
+    2
+   ],
+   "expected": 2,
+   "public": false
+  },
+  {
+   "args": [
+    0,
+    0,
+    0
+   ],
+   "expected": 3,
+   "public": false
+  },
+  {
+   "args": [
+    5,
+    3,
+    5
+   ],
+   "expected": 2,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 801,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to count the number of equal numbers from three given integers."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_constant"
+ ]
+}

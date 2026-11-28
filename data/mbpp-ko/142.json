@@ -1,0 +1,165 @@
+{
+ "task_id": 142,
+ "title": "같은 위치 동일 원소 세기",
+ "description": "세 개의 리스트 list1, list2, list3을 입력받아 같은 인덱스에 위치한 세 원소가 모두 일치하는 경우의 개수를 정수로 반환하는 함수 count_samepair(list1, list2, list3)을 작성하세요.",
+ "func": "count_samepair",
+ "arity": 3,
+ "reference_code": "def count_samepair(list1,list2,list3):\n    result = sum(m == n == o for m, n, o in zip(list1,list2,list3))\n    return result\n",
+ "tests": [
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    [
+     2,
+     2,
+     3,
+     1,
+     2,
+     6,
+     7,
+     9
+    ],
+    [
+     2,
+     1,
+     3,
+     1,
+     2,
+     6,
+     7,
+     9
+    ]
+   ],
+   "expected": 3,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    [
+     2,
+     2,
+     3,
+     1,
+     2,
+     6,
+     7,
+     8
+    ],
+    [
+     2,
+     1,
+     3,
+     1,
+     2,
+     6,
+     7,
+     8
+    ]
+   ],
+   "expected": 4,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     4,
+     2,
+     6,
+     7,
+     8
+    ],
+    [
+     2,
+     2,
+     3,
+     1,
+     2,
+     6,
+     7,
+     8
+    ],
+    [
+     2,
+     1,
+     3,
+     1,
+     2,
+     6,
+     7,
+     8
+    ]
+   ],
+   "expected": 5,
+   "public": false
+  },
+  {
+   "args": [
+    [],
+    [],
+    []
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     4
+    ],
+    [
+     1,
+     5,
+     3,
+     6
+    ],
+    [
+     1,
+     7,
+     3,
+     8
+    ]
+   ],
+   "expected": 2,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 142,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to count number items that are identical in the same position of three given lists."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

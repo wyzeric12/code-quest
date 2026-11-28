@@ -1,0 +1,81 @@
+{
+ "task_id": 775,
+ "title": "인덱스 홀짝 일치 확인",
+ "description": "정수 리스트 nums를 입력받아 짝수 인덱스에는 짝수가, 홀수 인덱스에는 홀수가 위치하는지(모든 원소의 홀짝이 인덱스의 홀짝과 일치하는지) 판별하여 True 또는 False를 반환하는 함수 odd_position(nums)를 작성하세요.",
+ "func": "odd_position",
+ "arity": 1,
+ "reference_code": "def odd_position(nums):\n    return all(nums[i]%2==i%2 for i in range(len(nums)))\n",
+ "tests": [
+  {
+   "args": [
+    [
+     2,
+     1,
+     4,
+     3,
+     6,
+     7,
+     6,
+     3
+    ]
+   ],
+   "expected": true,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     4,
+     1,
+     2
+    ]
+   ],
+   "expected": true,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "expected": false,
+   "public": false
+  },
+  {
+   "args": [
+    []
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     0,
+     1,
+     2,
+     3
+    ]
+   ],
+   "expected": true,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 775,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to check whether every odd index contains odd numbers of a given list."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "off_by_one"
+ ]
+}

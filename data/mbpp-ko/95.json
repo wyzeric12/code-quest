@@ -1,0 +1,113 @@
+{
+ "task_id": 95,
+ "title": "가장 짧은 리스트 길이",
+ "description": "비어 있지 않은 2차원 리스트 lst를 입력받아 내부 리스트들 중 가장 짧은 리스트의 길이를 정수로 반환하는 함수 Find_Min_Length(lst)를 작성하세요.",
+ "func": "Find_Min_Length",
+ "arity": 1,
+ "reference_code": "def Find_Min_Length(lst):  \n    minLength = min(len(x) for x in lst )\n    return minLength\n",
+ "tests": [
+  {
+   "args": [
+    [
+     [
+      1
+     ],
+     [
+      1,
+      2
+     ]
+    ]
+   ],
+   "expected": 1,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     [
+      1,
+      2
+     ],
+     [
+      1,
+      2,
+      3
+     ],
+     [
+      1,
+      2,
+      3,
+      4
+     ]
+    ]
+   ],
+   "expected": 2,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     [
+      3,
+      3,
+      3
+     ],
+     [
+      4,
+      4,
+      4,
+      4
+     ]
+    ]
+   ],
+   "expected": 3,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     []
+    ]
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     [
+      1,
+      2,
+      3,
+      4
+     ],
+     [
+      5,
+      6
+     ],
+     [
+      7,
+      8,
+      9
+     ]
+    ]
+   ],
+   "expected": 2,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 95,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the length of the smallest list in a list of lists."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

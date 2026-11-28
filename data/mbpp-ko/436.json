@@ -1,0 +1,92 @@
+{
+ "task_id": 436,
+ "title": "음수만 추출하기",
+ "description": "숫자 리스트 list1을 입력받아 그중 0보다 작은 음수만 원래 순서대로 담은 새 리스트를 반환하는 함수 neg_nos(list1)을 작성하세요.",
+ "func": "neg_nos",
+ "arity": 1,
+ "reference_code": "def neg_nos(list1):\n  out = []\n  for num in list1: \n    if num < 0: \n      out.append(num)\n  return out\n",
+ "tests": [
+  {
+   "args": [
+    [
+     -1,
+     4,
+     5,
+     -6
+    ]
+   ],
+   "expected": [
+    -1,
+    -6
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     -1,
+     -2,
+     3,
+     4
+    ]
+   ],
+   "expected": [
+    -1,
+    -2
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     -7,
+     -6,
+     8,
+     9
+    ]
+   ],
+   "expected": [
+    -7,
+    -6
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    []
+   ],
+   "expected": [],
+   "public": false
+  },
+  {
+   "args": [
+    [
+     0,
+     2,
+     -3,
+     5,
+     -8
+    ]
+   ],
+   "expected": [
+    -3,
+    -8
+   ],
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 436,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to return the negative numbers in a list."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_init"
+ ]
+}

@@ -1,0 +1,59 @@
+{
+ "task_id": 96,
+ "title": "약수의 개수 구하기",
+ "description": "양의 정수 n을 입력받아 n의 약수 개수를 정수로 반환하는 함수 divisor(n)을 작성하세요.",
+ "func": "divisor",
+ "arity": 1,
+ "reference_code": "def divisor(n):\n  for i in range(n):\n    x = len([i for i in range(1,n+1) if not n % i])\n  return x\n",
+ "tests": [
+  {
+   "args": [
+    15
+   ],
+   "expected": 4,
+   "public": true
+  },
+  {
+   "args": [
+    12
+   ],
+   "expected": 6,
+   "public": true
+  },
+  {
+   "args": [
+    9
+   ],
+   "expected": 3,
+   "public": false
+  },
+  {
+   "args": [
+    1
+   ],
+   "expected": 1,
+   "public": false
+  },
+  {
+   "args": [
+    16
+   ],
+   "expected": 5,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 96,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the number of divisors of a given integer."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "off_by_one"
+ ]
+}

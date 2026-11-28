@@ -1,0 +1,98 @@
+{
+ "task_id": 450,
+ "title": "특정 길이 문자열 추출",
+ "description": "문자열 리스트 str과 정수 l을 입력받아 길이가 l과 같은 문자열만 원래 순서대로 담은 새 리스트를 반환하는 함수 extract_string(str, l)을 작성하세요.",
+ "func": "extract_string",
+ "arity": 2,
+ "reference_code": "def extract_string(str, l):\n    result = [e for e in str if len(e) == l] \n    return result\n",
+ "tests": [
+  {
+   "args": [
+    [
+     "Python",
+     "list",
+     "exercises",
+     "practice",
+     "solution"
+    ],
+    8
+   ],
+   "expected": [
+    "practice",
+    "solution"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "Python",
+     "list",
+     "exercises",
+     "practice",
+     "solution"
+    ],
+    6
+   ],
+   "expected": [
+    "Python"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "Python",
+     "list",
+     "exercises",
+     "practice",
+     "solution"
+    ],
+    9
+   ],
+   "expected": [
+    "exercises"
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    [],
+    3
+   ],
+   "expected": [],
+   "public": false
+  },
+  {
+   "args": [
+    [
+     "apple",
+     "cat",
+     "banana",
+     "dog",
+     "peach"
+    ],
+    5
+   ],
+   "expected": [
+    "apple",
+    "peach"
+   ],
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 450,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to extract specified size of strings from a given list of string values."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_condition"
+ ]
+}

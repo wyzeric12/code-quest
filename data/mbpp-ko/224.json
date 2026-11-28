@@ -1,0 +1,59 @@
+{
+ "task_id": 224,
+ "title": "이진수 1의 개수 세기",
+ "description": "음이 아닌 정수 n을 입력받아 n을 이진수로 표현했을 때 1인 비트(set bit)의 개수를 세어 정수로 반환하는 함수 count_Set_Bits(n)을 작성하세요.",
+ "func": "count_Set_Bits",
+ "arity": 1,
+ "reference_code": "def count_Set_Bits(n): \n    count = 0\n    while (n): \n        count += n & 1\n        n >>= 1\n    return count\n",
+ "tests": [
+  {
+   "args": [
+    2
+   ],
+   "expected": 1,
+   "public": true
+  },
+  {
+   "args": [
+    4
+   ],
+   "expected": 1,
+   "public": true
+  },
+  {
+   "args": [
+    6
+   ],
+   "expected": 2,
+   "public": false
+  },
+  {
+   "args": [
+    0
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    13
+   ],
+   "expected": 3,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 224,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to count the number of set bits (binary digits with value 1) in a given number."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_init"
+ ]
+}

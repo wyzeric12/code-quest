@@ -1,0 +1,182 @@
+{
+ "task_id": 265,
+ "title": "간격별 리스트 분할하기",
+ "description": "리스트 S와 양의 정수 step을 입력받아 0번부터 step - 1번 인덱스까지 각각 시작해 step 간격으로 원소를 뽑아 만든 부분 리스트들의 리스트를 반환하는 함수 list_split(S, step)을 작성하세요.",
+ "func": "list_split",
+ "arity": 2,
+ "reference_code": "def list_split(S, step):\n    return [S[i::step] for i in range(step)]\n",
+ "tests": [
+  {
+   "args": [
+    [
+     "a",
+     "b",
+     "c",
+     "d",
+     "e",
+     "f",
+     "g",
+     "h",
+     "i",
+     "j",
+     "k",
+     "l",
+     "m",
+     "n"
+    ],
+    3
+   ],
+   "expected": [
+    [
+     "a",
+     "d",
+     "g",
+     "j",
+     "m"
+    ],
+    [
+     "b",
+     "e",
+     "h",
+     "k",
+     "n"
+    ],
+    [
+     "c",
+     "f",
+     "i",
+     "l"
+    ]
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14
+    ],
+    3
+   ],
+   "expected": [
+    [
+     1,
+     4,
+     7,
+     10,
+     13
+    ],
+    [
+     2,
+     5,
+     8,
+     11,
+     14
+    ],
+    [
+     3,
+     6,
+     9,
+     12
+    ]
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "python",
+     "java",
+     "C",
+     "C++",
+     "DBMS",
+     "SQL"
+    ],
+    2
+   ],
+   "expected": [
+    [
+     "python",
+     "C",
+     "DBMS"
+    ],
+    [
+     "java",
+     "C++",
+     "SQL"
+    ]
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    [],
+    3
+   ],
+   "expected": [
+    [],
+    [],
+    []
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    [
+     10,
+     20,
+     30,
+     40,
+     50,
+     60,
+     70
+    ],
+    4
+   ],
+   "expected": [
+    [
+     10,
+     50
+    ],
+    [
+     20,
+     60
+    ],
+    [
+     30,
+     70
+    ],
+    [
+     40
+    ]
+   ],
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 265,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function that takes in a list and an integer n and splits a list for every nth element, returning a list of the resulting lists."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "off_by_one"
+ ]
+}

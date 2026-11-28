@@ -188,12 +188,12 @@ def test_n04_generate_then_gate_end_to_end(tmp_path):
 
 
 # ---------------------------------------------------------------- approve.py (사람만 승인)
-def make_candidates(tmp_path, n=3):
-    d = tmp_path / "problems" / "v1"
+def make_candidates(tmp_path, n=3, version="v1"):
+    d = tmp_path / "problems" / version
     d.mkdir(parents=True)
     for i in range(n):
         seed, var = handmade(i)
-        p = {"problem_id": f"mbpp-{900 + i}-1", "problem_version": "problems/v1", "seed": {}, "title": seed["title"],
+        p = {"problem_id": f"mbpp-{900 + i}-1", "problem_version": f"problems/{version}", "seed": {}, "title": seed["title"],
              "description": seed["description"], "func": seed["func"], "arity": 1, "buggy_code": var["buggy_code"],
              "bug": {"type": var["bug_type"], "line": var["bug_line"]}, "tests": seed["tests"],
              "hashes": {"buggy_passed": 1}, "reference_s3": f"seeds/mbpp/v1/{900 + i}.json",
@@ -255,6 +255,119 @@ def test_a04_publish_feeds_query_and_intake(tmp_path, monkeypatch):
         assert [s["problem_id"] for s in json.loads(r["body"])["stages"]] == ["mbpp-900-1"]
         load = s3_problem_loader(s3, S.BUCKET, "r9")
         assert load("mbpp-900-1")["status"] == "approved" and load("mbpp-901-1") is None
+
+
+def _stage_ids(query):
+    return [s["problem_id"] for s in json.loads(query({"httpMethod": "GET", "resource": "/stages"})["body"])["stages"]]
+
+
+def _stage_code(query, pid):
+    return query({"httpMethod": "GET", "resource": "/stages/{id}", "pathParameters": {"id": pid}})["statusCode"]
+
+
+def test_a05_register_candidates_hidden_until_approved(tmp_path, monkeypatch):
+    """--register-candidates: S3 problems/{version}/ + Problems(candidate). 조회 Lambda는 candidate를 보여 주지 않는다.
+    y → approved(목록·상세·매니페스트에 나옴), n → candidate 그대로(어디에도 안 나옴)."""
+    from moto import mock_aws
+
+    import app.query.handler as Q
+    from app.common.dynamo import from_item
+    from app.intake.adapters import s3_problem_loader
+    from tests import aws_setup as S
+    d = make_candidates(tmp_path, 3, version="v2")
+    for k, v in S.ENV.items():
+        monkeypatch.setenv(k, v)
+    with mock_aws():
+        ddb, s3 = S.create_all()
+        T = S.TABLES["Problems"]
+        row = lambda pid: from_item(ddb.get_item(TableName=T, Key={"problem_id": {"S": pid}}).get("Item"))  # noqa: E731
+        done, skipped = A.register_candidates(tmp_path, "v2", s3, ddb, S.BUCKET, T)
+        ids = [f"mbpp-{900 + i}-1" for i in range(3)]
+        assert done == ids and skipped == []
+        r = row(ids[0])
+        assert r == {"problem_id": ids[0], "status": "candidate", "title": "eval-sum-even", "bug_type": "off_by_one",
+                     "difficulty": 1, "problem_version": "problems/v2", "s3_key": f"problems/v2/{ids[0]}.json"}
+        assert s3.get_object(Bucket=S.BUCKET, Key=r["s3_key"])["ContentLength"] > 0
+        assert not any(k["Key"].startswith("releases/") for k in s3.list_objects_v2(Bucket=S.BUCKET).get("Contents", []))
+        query = Q.build(ddb, s3)
+        assert _stage_ids(query) == []                                            # candidate는 학생 화면에 없음
+        assert all(_stage_code(query, i) == 404 for i in ids)                     # 상세도 404 (S3에 파일이 있어도)
+
+        answers = {ids[0]: "y", ids[1]: "n", ids[2]: ""}
+        A.review(d, lambda q: answers[q.split()[0]], show=lambda s: None)
+        assert A.publish(tmp_path, "v2", "r9", s3, ddb, S.BUCKET, T) == [ids[0]]
+        assert [row(i)["status"] for i in ids] == ["approved", "candidate", "candidate"]   # 거절은 candidate 그대로
+        assert _stage_ids(query) == [ids[0]]
+        assert _stage_code(query, ids[0]) == 200 and _stage_code(query, ids[1]) == 404
+        f = json.loads(s3.get_object(Bucket=S.BUCKET, Key=f"problems/v2/{ids[0]}.json")["Body"].read())
+        assert f["status"] == "approved"                                          # 승인 뒤 파일도 다시 올라감
+        load = s3_problem_loader(s3, S.BUCKET, "r9")
+        assert load(ids[0]) and load(ids[1]) is None and load(ids[2]) is None
+
+        # 다시 등록해도 승인된 문제를 candidate로 되돌리거나 파일을 바꾸지 않는다
+        (d / f"{ids[0]}.json").write_text(json.dumps({**f, "status": "candidate", "title": "바뀐 제목"},
+                                                     ensure_ascii=False), encoding="utf-8")
+        done2, skipped2 = A.register_candidates(tmp_path, "v2", s3, ddb, S.BUCKET, T)
+        assert done2 == ids[1:] and skipped2 == [ids[0]]
+        assert row(ids[0])["status"] == "approved" and row(ids[0])["title"] == "eval-sum-even"
+        f2 = json.loads(s3.get_object(Bucket=S.BUCKET, Key=f"problems/v2/{ids[0]}.json")["Body"].read())
+        assert f2 == f
+
+
+def test_a06_new_release_keeps_earlier_approved(tmp_path, monkeypatch):
+    """r2 매니페스트 = Problems의 approved 전체. 다른 폴더·버전(problems/v1)에서 r1에 승인한 문제도 들어간다."""
+    from moto import mock_aws
+
+    from tests import aws_setup as S
+    old, new = tmp_path / "build", tmp_path / "candidates-v2"
+    make_candidates(old, 2, version="v1")
+    for f in (old / "problems" / "v1").glob("*.json"):                            # 이름이 겹치지 않게 r1 쪽 id를 바꿈
+        p = json.loads(f.read_text(encoding="utf-8"))
+        p["problem_id"] = "handmade-" + p["problem_id"].split("-", 1)[1]
+        f.unlink()
+        (f.parent / f"{p['problem_id']}.json").write_text(json.dumps(p, ensure_ascii=False), encoding="utf-8")
+    d2 = make_candidates(new, 2, version="v2")
+    for k, v in S.ENV.items():
+        monkeypatch.setenv(k, v)
+    with mock_aws():
+        ddb, s3 = S.create_all()
+        T = S.TABLES["Problems"]
+        A.review(old / "problems" / "v1", lambda q: "y", show=lambda s: None)
+        A.publish(old, "v1", "r1", s3, ddb, S.BUCKET, T)
+        A.register_candidates(new, "v2", s3, ddb, S.BUCKET, T)
+        A.review(d2, lambda q: "y" if "900" in q else "n", show=lambda s: None)
+        A.publish(new, "v2", "r2", s3, ddb, S.BUCKET, T)
+        m = json.loads(s3.get_object(Bucket=S.BUCKET, Key="releases/r2/manifest.json")["Body"].read())
+        assert m == {"release_id": "r2", "problems": {
+            "handmade-900-1": "problems/v1/handmade-900-1.json", "handmade-901-1": "problems/v1/handmade-901-1.json",
+            "mbpp-900-1": "problems/v2/mbpp-900-1.json"}}
+        assert json.loads((new / "releases" / "r2" / "manifest.json").read_text(encoding="utf-8")) == m   # 로컬도 같음
+        r1 = json.loads(s3.get_object(Bucket=S.BUCKET, Key="releases/r1/manifest.json")["Body"].read())
+        assert list(r1["problems"]) == ["handmade-900-1", "handmade-901-1"]       # r1은 그대로
+
+
+def test_a07_cli_register_and_option_checks(tmp_path, monkeypatch, capsys):
+    """--register-candidates는 질문 없이(터미널 아니어도) 등록만. 승인 단계는 여전히 터미널에서만."""
+    from moto import mock_aws
+
+    from tests import aws_setup as S
+    make_candidates(tmp_path, 2, version="v2")
+    base = ["--dir", str(tmp_path), "--version", "v2", "--release", "r2"]
+    assert A.main(base + ["--register-candidates"]) == 2                          # 버킷·테이블 없음
+    assert A.main(base + ["--register-candidates", "--publish", "--bucket", "b", "--table", "t"]) == 2
+    for k, v in S.ENV.items():
+        monkeypatch.setenv(k, v)
+    with mock_aws():
+        ddb, s3 = S.create_all()
+        args = base + ["--bucket", S.BUCKET, "--table", S.TABLES["Problems"]]
+        assert A.main(args + ["--register-candidates"], stdin=io.StringIO("y\ny\n")) == 0
+        out = capsys.readouterr().out
+        assert "후보 등록: 2개" in out and "승인" in out
+        rows = ddb.scan(TableName=S.TABLES["Problems"])["Items"]
+        assert sorted(r["status"]["S"] for r in rows) == ["candidate", "candidate"]
+        assert A.main(args + ["--publish"], stdin=io.StringIO("y\ny\n")) == 2       # 파이프 입력 → 승인 거부
+        assert "터미널" in capsys.readouterr().out
+        assert sorted(r["status"]["S"] for r in ddb.scan(TableName=S.TABLES["Problems"])["Items"]) == ["candidate"] * 2
 
 
 # ---------------------------------------------------------------- mutmut 방식 비교

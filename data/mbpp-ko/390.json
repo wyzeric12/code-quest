@@ -1,0 +1,102 @@
+{
+ "task_id": 390,
+ "title": "포맷 문자열 일괄 적용",
+ "description": "리스트 list_와 포맷 문자열 string을 입력받아 list_의 모든 원소에 해당 포맷을 적용한 문자열 리스트를 반환하는 함수 add_string(list_, string)을 작성하세요.",
+ "func": "add_string",
+ "arity": 2,
+ "reference_code": "def add_string(list_, string):\n add_string=[string.format(i) for i in  list_]\n return add_string\n",
+ "tests": [
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     4
+    ],
+    "temp{0}"
+   ],
+   "expected": [
+    "temp1",
+    "temp2",
+    "temp3",
+    "temp4"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "python{0}"
+   ],
+   "expected": [
+    "pythona",
+    "pythonb",
+    "pythonc",
+    "pythond"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     5,
+     6,
+     7,
+     8
+    ],
+    "string{0}"
+   ],
+   "expected": [
+    "string5",
+    "string6",
+    "string7",
+    "string8"
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    [],
+    "item_{0}"
+   ],
+   "expected": [],
+   "public": false
+  },
+  {
+   "args": [
+    [
+     10,
+     20,
+     30
+    ],
+    "id-{0}"
+   ],
+   "expected": [
+    "id-10",
+    "id-20",
+    "id-30"
+   ],
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 390,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to apply a given format string to all of the elements in a list."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

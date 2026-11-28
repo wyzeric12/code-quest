@@ -1,0 +1,59 @@
+{
+ "task_id": 566,
+ "title": "각 자릿수의 합 구하기",
+ "description": "0 이상의 정수 n을 입력받아 각 자릿수의 합을 정수로 반환하는 함수 sum_digits(n)을 작성하세요.",
+ "func": "sum_digits",
+ "arity": 1,
+ "reference_code": "def sum_digits(n):\n  if n == 0:\n    return 0\n  else:\n    return n % 10 + sum_digits(int(n / 10))\n",
+ "tests": [
+  {
+   "args": [
+    345
+   ],
+   "expected": 12,
+   "public": true
+  },
+  {
+   "args": [
+    12
+   ],
+   "expected": 3,
+   "public": true
+  },
+  {
+   "args": [
+    97
+   ],
+   "expected": 16,
+   "public": false
+  },
+  {
+   "args": [
+    0
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    1024
+   ],
+   "expected": 7,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 566,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to get the sum of the digits of a non-negative integer."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_constant"
+ ]
+}

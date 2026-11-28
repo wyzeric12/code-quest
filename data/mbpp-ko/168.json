@@ -1,0 +1,90 @@
+{
+ "task_id": 168,
+ "title": "특정 값 등장 횟수 세기",
+ "description": "리스트 a와 값 x를 입력받아 리스트 a 안에 x가 몇 번 등장하는지 개수를 세어 정수로 반환하는 함수 frequency(a, x)를 작성하세요.",
+ "func": "frequency",
+ "arity": 2,
+ "reference_code": "def frequency(a,x): \n    count = 0  \n    for i in a: \n      if i == x: \n        count += 1\n\n    return count\n",
+ "tests": [
+  {
+   "args": [
+    [
+     1,
+     2,
+     3
+    ],
+    4
+   ],
+   "expected": 0,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     2,
+     3,
+     3,
+     3,
+     4
+    ],
+    3
+   ],
+   "expected": 3,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     0,
+     1,
+     2,
+     3,
+     1,
+     2
+    ],
+    1
+   ],
+   "expected": 2,
+   "public": false
+  },
+  {
+   "args": [
+    [],
+    5
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     7,
+     8,
+     7,
+     9,
+     7,
+     10
+    ],
+    7
+   ],
+   "expected": 3,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 168,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to count the number of occurrences of a number in a given list."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_init"
+ ]
+}

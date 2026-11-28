@@ -1,0 +1,64 @@
+{
+ "task_id": 404,
+ "title": "두 수 중 최솟값 구하기",
+ "description": "두 정수 a와 b를 입력받아 더 작은 값을 반환하는 함수 minimum(a, b)를 작성하세요.",
+ "func": "minimum",
+ "arity": 2,
+ "reference_code": "def minimum(a,b):   \n    if a <= b: \n        return a \n    else: \n        return b\n",
+ "tests": [
+  {
+   "args": [
+    1,
+    2
+   ],
+   "expected": 1,
+   "public": true
+  },
+  {
+   "args": [
+    -5,
+    -4
+   ],
+   "expected": -5,
+   "public": true
+  },
+  {
+   "args": [
+    0,
+    0
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    -10,
+    0
+   ],
+   "expected": -10,
+   "public": false
+  },
+  {
+   "args": [
+    15,
+    8
+   ],
+   "expected": 8,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 404,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the minimum of two numbers."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_condition"
+ ]
+}

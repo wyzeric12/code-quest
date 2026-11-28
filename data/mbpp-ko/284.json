@@ -1,0 +1,83 @@
+{
+ "task_id": 284,
+ "title": "모든 원소 일치 확인",
+ "description": "리스트 list와 값 element를 입력받아 list의 모든 원소가 element와 같으면 True, 하나라도 다르면 False를 반환하는 함수 check_element(list, element)를 작성하세요.",
+ "func": "check_element",
+ "arity": 2,
+ "reference_code": "def check_element(list,element):\n  check_element=all(v== element for v in list)\n  return check_element\n",
+ "tests": [
+  {
+   "args": [
+    [
+     "green",
+     "orange",
+     "black",
+     "white"
+    ],
+    "blue"
+   ],
+   "expected": false,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     4
+    ],
+    7
+   ],
+   "expected": false,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "green",
+     "green",
+     "green",
+     "green"
+    ],
+    "green"
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    [],
+    1
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     5,
+     5,
+     5
+    ],
+    5
+   ],
+   "expected": true,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 284,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function that takes in a list and element and checks whether all items in the list are equal to the given element."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

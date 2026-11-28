@@ -1,0 +1,78 @@
+{
+ "task_id": 90,
+ "title": "가장 긴 단어 길이 찾기",
+ "description": "비어 있지 않은 문자열 리스트 list1을 입력받아 가장 긴 단어의 길이를 정수로 반환하는 함수 len_log(list1)을 작성하세요.",
+ "func": "len_log",
+ "arity": 1,
+ "reference_code": "def len_log(list1):\n    max=len(list1[0])\n    for i in list1:\n        if len(i)>max:\n            max=len(i)\n    return max\n",
+ "tests": [
+  {
+   "args": [
+    [
+     "python",
+     "PHP",
+     "bigdata"
+    ]
+   ],
+   "expected": 7,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "a",
+     "ab",
+     "abc"
+    ]
+   ],
+   "expected": 3,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "small",
+     "big",
+     "tall"
+    ]
+   ],
+   "expected": 5,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     "hello"
+    ]
+   ],
+   "expected": 5,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     "cat",
+     "elephant",
+     "dog",
+     "tiger"
+    ]
+   ],
+   "expected": 8,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 90,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the length of the longest word."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_constant"
+ ]
+}

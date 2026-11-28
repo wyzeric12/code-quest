@@ -1,0 +1,85 @@
+{
+ "task_id": 443,
+ "title": "리스트에서 최솟값 찾기",
+ "description": "비어 있지 않은 숫자 리스트 list1을 입력받아 원소 중 가장 작은 값(최솟값)을 정수로 반환하는 함수 largest_neg(list1)을 작성하세요.",
+ "func": "largest_neg",
+ "arity": 1,
+ "reference_code": "def largest_neg(list1): \n    max = list1[0] \n    for x in list1: \n        if x < max : \n             max = x  \n    return max\n",
+ "tests": [
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     -4,
+     -6
+    ]
+   ],
+   "expected": -6,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     -8,
+     -9
+    ]
+   ],
+   "expected": -9,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     4,
+     -1
+    ]
+   ],
+   "expected": -1,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     -5
+    ]
+   ],
+   "expected": -5,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     4,
+     -2,
+     0,
+     -7,
+     3
+    ]
+   ],
+   "expected": -7,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 443,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the largest negative number from the given list."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_constant"
+ ]
+}

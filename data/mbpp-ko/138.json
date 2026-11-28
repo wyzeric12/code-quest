@@ -1,0 +1,59 @@
+{
+ "task_id": 138,
+ "title": "2의 거듭제곱 합 판별",
+ "description": "정수 n이 2, 4, 8, …처럼 1보다 큰 2의 거듭제곱들의 합으로 나타낼 수 있으면 True, 아니면 False를 반환하는 함수 is_Sum_Of_Powers_Of_Two(n)을 작성하세요. 0은 True로 봅니다.",
+ "func": "is_Sum_Of_Powers_Of_Two",
+ "arity": 1,
+ "reference_code": "def is_Sum_Of_Powers_Of_Two(n): \n    if (n % 2 == 1): \n        return False\n    else: \n        return True\n",
+ "tests": [
+  {
+   "args": [
+    10
+   ],
+   "expected": true,
+   "public": true
+  },
+  {
+   "args": [
+    7
+   ],
+   "expected": false,
+   "public": true
+  },
+  {
+   "args": [
+    14
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    0
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    9
+   ],
+   "expected": false,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 138,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to check whether the given number can be represented as sum of non-zero powers of 2 or not."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_operator"
+ ]
+}

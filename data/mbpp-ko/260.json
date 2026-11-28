@@ -1,0 +1,59 @@
+{
+ "task_id": 260,
+ "title": "NSW 수열 항 구하기",
+ "description": "0 이상의 정수 n을 입력받아 n번째 뉴먼-섕크스-윌리엄스(Newman–Shanks–Williams) 수열의 항을 정수로 반환하는 함수 newman_prime(n)을 작성하세요. 이 수열은 0번째와 1번째 항이 모두 1이며, 그 이후 항은 바로 앞 항의 2배에 두 번째 앞 항을 더한 값입니다.",
+ "func": "newman_prime",
+ "arity": 1,
+ "reference_code": "def newman_prime(n): \n    if n == 0 or n == 1: \n        return 1\n    return 2 * newman_prime(n - 1) + newman_prime(n - 2)\n",
+ "tests": [
+  {
+   "args": [
+    3
+   ],
+   "expected": 7,
+   "public": true
+  },
+  {
+   "args": [
+    4
+   ],
+   "expected": 17,
+   "public": true
+  },
+  {
+   "args": [
+    5
+   ],
+   "expected": 41,
+   "public": false
+  },
+  {
+   "args": [
+    0
+   ],
+   "expected": 1,
+   "public": false
+  },
+  {
+   "args": [
+    6
+   ],
+   "expected": 99,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 260,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to find the nth newman–shanks–williams prime number."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_constant"
+ ]
+}

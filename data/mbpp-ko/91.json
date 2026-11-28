@@ -1,0 +1,86 @@
+{
+ "task_id": 91,
+ "title": "부분 문자열 포함 확인",
+ "description": "문자열 리스트 str1과 문자열 sub_str을 입력받아 str1의 원소 중 하나라도 sub_str을 부분 문자열로 포함하면 True, 그렇지 않으면 False를 반환하는 함수 find_substring(str1, sub_str)을 작성하세요.",
+ "func": "find_substring",
+ "arity": 2,
+ "reference_code": "def find_substring(str1, sub_str):\n   if any(sub_str in s for s in str1):\n       return True\n   return False\n",
+ "tests": [
+  {
+   "args": [
+    [
+     "red",
+     "black",
+     "white",
+     "green",
+     "orange"
+    ],
+    "ack"
+   ],
+   "expected": true,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "red",
+     "black",
+     "white",
+     "green",
+     "orange"
+    ],
+    "abc"
+   ],
+   "expected": false,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "red",
+     "black",
+     "white",
+     "green",
+     "orange"
+    ],
+    "ange"
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    [],
+    "test"
+   ],
+   "expected": false,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     "apple",
+     "banana",
+     "cherry"
+    ],
+    "nan"
+   ],
+   "expected": true,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 91,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to check if a string is present as a substring in a given list of string values."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_condition"
+ ]
+}

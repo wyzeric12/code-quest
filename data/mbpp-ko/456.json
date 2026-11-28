@@ -1,0 +1,97 @@
+{
+ "task_id": 456,
+ "title": "각 문자열 뒤집기",
+ "description": "문자열 리스트 stringlist를 입력받아 각 문자열을 거꾸로 뒤집은 새 문자열 리스트를 반환하는 함수 reverse_string_list(stringlist)를 작성하세요.",
+ "func": "reverse_string_list",
+ "arity": 1,
+ "reference_code": "def reverse_string_list(stringlist):\n    result = [x[::-1] for x in stringlist]\n    return result\n",
+ "tests": [
+  {
+   "args": [
+    [
+     "Red",
+     "Green",
+     "Blue",
+     "White",
+     "Black"
+    ]
+   ],
+   "expected": [
+    "deR",
+    "neerG",
+    "eulB",
+    "etihW",
+    "kcalB"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "john",
+     "amal",
+     "joel",
+     "george"
+    ]
+   ],
+   "expected": [
+    "nhoj",
+    "lama",
+    "leoj",
+    "egroeg"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "jack",
+     "john",
+     "mary"
+    ]
+   ],
+   "expected": [
+    "kcaj",
+    "nhoj",
+    "yram"
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    []
+   ],
+   "expected": [],
+   "public": false
+  },
+  {
+   "args": [
+    [
+     "hello",
+     "world",
+     "python"
+    ]
+   ],
+   "expected": [
+    "olleh",
+    "dlrow",
+    "nohtyp"
+   ],
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 456,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function to reverse each string in a given list of string values."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "off_by_one"
+ ]
+}

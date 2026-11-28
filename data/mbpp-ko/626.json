@@ -1,0 +1,59 @@
+{
+ "task_id": 626,
+ "title": "반원 내 최대 삼각형 넓이",
+ "description": "반원의 반지름 r을 입력받아 해당 반원에 내접할 수 있는 가장 큰 삼각형의 넓이를 반환하며, r이 음수이면 None을 반환하는 함수 triangle_area(r)를 작성하세요.",
+ "func": "triangle_area",
+ "arity": 1,
+ "reference_code": "def triangle_area(r) :  \n    if r < 0 : \n        return None\n    return r * r\n",
+ "tests": [
+  {
+   "args": [
+    -1
+   ],
+   "expected": null,
+   "public": true
+  },
+  {
+   "args": [
+    0
+   ],
+   "expected": 0,
+   "public": true
+  },
+  {
+   "args": [
+    2
+   ],
+   "expected": 4,
+   "public": false
+  },
+  {
+   "args": [
+    -5
+   ],
+   "expected": null,
+   "public": false
+  },
+  {
+   "args": [
+    4
+   ],
+   "expected": 16,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 626,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the area of the largest triangle that can be inscribed in a semicircle with a given radius."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_operator"
+ ]
+}

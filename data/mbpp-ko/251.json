@@ -1,0 +1,102 @@
+{
+ "task_id": 251,
+ "title": "원소 앞에 값 삽입하기",
+ "description": "리스트 list와 값 element를 입력받아 list의 모든 원소 바로 앞에 element를 각각 삽입한 새 리스트를 반환하는 함수 insert_element(list, element)를 작성하세요.",
+ "func": "insert_element",
+ "arity": 2,
+ "reference_code": "def insert_element(list,element):\n list = [v for elt in list for v in (element, elt)]\n return list\n",
+ "tests": [
+  {
+   "args": [
+    [
+     "Red",
+     "Green",
+     "Black"
+    ],
+    "c"
+   ],
+   "expected": [
+    "c",
+    "Red",
+    "c",
+    "Green",
+    "c",
+    "Black"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "python",
+     "java"
+    ],
+    "program"
+   ],
+   "expected": [
+    "program",
+    "python",
+    "program",
+    "java"
+   ],
+   "public": true
+  },
+  {
+   "args": [
+    [
+     "happy",
+     "sad"
+    ],
+    "laugh"
+   ],
+   "expected": [
+    "laugh",
+    "happy",
+    "laugh",
+    "sad"
+   ],
+   "public": false
+  },
+  {
+   "args": [
+    [],
+    "x"
+   ],
+   "expected": [],
+   "public": false
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3
+    ],
+    0
+   ],
+   "expected": [
+    0,
+    1,
+    0,
+    2,
+    0,
+    3
+   ],
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 251,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a function that takes in a list and an element and inserts the element before each element in the list, and returns the resulting list."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_variable"
+ ]
+}

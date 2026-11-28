@@ -1,0 +1,86 @@
+{
+ "task_id": 573,
+ "title": "고유 숫자의 곱 구하기",
+ "description": "숫자 리스트 list_data를 입력받아 중복을 제외한 고유한 숫자들의 곱을 정수로 반환하는 함수 unique_product(list_data)를 작성하세요. 빈 리스트가 주어지면 1을 반환합니다.",
+ "func": "unique_product",
+ "arity": 1,
+ "reference_code": "def unique_product(list_data):\n    temp = list(set(list_data))\n    p = 1\n    for i in temp:\n        p *= i\n    return p\n",
+ "tests": [
+  {
+   "args": [
+    [
+     10,
+     20,
+     30,
+     40,
+     20,
+     50,
+     60,
+     40
+    ]
+   ],
+   "expected": 720000000,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     1
+    ]
+   ],
+   "expected": 6,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     7,
+     8,
+     9,
+     0,
+     1,
+     1
+    ]
+   ],
+   "expected": 0,
+   "public": false
+  },
+  {
+   "args": [
+    []
+   ],
+   "expected": 1,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     2,
+     3,
+     2,
+     5,
+     3
+    ]
+   ],
+   "expected": 30,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 573,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to calculate the product of the unique numbers in a given list."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_init"
+ ]
+}

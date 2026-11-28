@@ -1,0 +1,78 @@
+{
+ "task_id": 281,
+ "title": "모든 원소 고유성 판별",
+ "description": "리스트 test_list를 입력받아 리스트의 모든 원소가 중복 없이 서로 고유하면 True, 중복된 원소가 하나라도 있으면 False를 반환하는 함수 all_unique(test_list)를 작성하세요.",
+ "func": "all_unique",
+ "arity": 1,
+ "reference_code": "def all_unique(test_list):\n    if len(test_list) > len(set(test_list)):\n        return False\n    return True\n",
+ "tests": [
+  {
+   "args": [
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "expected": true,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     1,
+     2
+    ]
+   ],
+   "expected": false,
+   "public": true
+  },
+  {
+   "args": [
+    [
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    []
+   ],
+   "expected": true,
+   "public": false
+  },
+  {
+   "args": [
+    [
+     "apple",
+     "banana",
+     "apple"
+    ]
+   ],
+   "expected": false,
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 281,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to check if the elements of a given list are unique or not."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_condition"
+ ]
+}

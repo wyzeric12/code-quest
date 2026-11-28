@@ -1,0 +1,59 @@
+{
+ "task_id": 602,
+ "title": "첫 중복 문자 찾기",
+ "description": "문자열 str1을 입력받아 앞에서부터 읽을 때 가장 먼저 두 번째로 등장하는 중복 문자를 반환하고, 중복 문자가 없으면 None을 반환하는 함수 first_repeated_char(str1)을 작성하세요.",
+ "func": "first_repeated_char",
+ "arity": 1,
+ "reference_code": "def first_repeated_char(str1):\n  for index,c in enumerate(str1):\n    if str1[:index+1].count(c) > 1:\n      return c\n",
+ "tests": [
+  {
+   "args": [
+    "abcabc"
+   ],
+   "expected": "a",
+   "public": true
+  },
+  {
+   "args": [
+    "abc"
+   ],
+   "expected": null,
+   "public": true
+  },
+  {
+   "args": [
+    "123123"
+   ],
+   "expected": "1",
+   "public": false
+  },
+  {
+   "args": [
+    ""
+   ],
+   "expected": null,
+   "public": false
+  },
+  {
+   "args": [
+    "abcbac"
+   ],
+   "expected": "b",
+   "public": false
+  }
+ ],
+ "source": {
+  "dataset": "MBPP",
+  "variant": "sanitized",
+  "task_id": 602,
+  "url": "https://github.com/google-research/google-research/tree/master/mbpp",
+  "license": "CC-BY-4.0",
+  "original_prompt": "Write a python function to find the first repeated character in a given string."
+ },
+ "translator": "Gemini (초벌 번역)",
+ "reviewed": true,
+ "reviewed_by": "김형겸",
+ "bug_types": [
+  "wrong_constant"
+ ]
+}
