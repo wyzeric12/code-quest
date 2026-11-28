@@ -71,8 +71,9 @@ def _observe(event, resp, meta, t0):
         lat = body.get("latency_ms") or {}
         values.update({"Passed": int(status == "PASSED"),                       # 평균 = 통과율
                        "FastPath": int(str(meta.get("decided_by", "")).startswith("fast_path")),   # 평균 = 지름길 비율
-                       "LatencyTotal": lat.get("total"), "LatencyGrade": lat.get("grade"), "LatencyHint": lat.get("hint")})
-        units = {k: "Milliseconds" for k in ("LatencyTotal", "LatencyGrade", "LatencyHint")}
+                       "LatencyTotal": lat.get("total"), "LatencyGrade": lat.get("grade"), "LatencyHint": lat.get("hint"),
+                       "LatencyRecord": lat.get("record")})
+        units = {k: "Milliseconds" for k in ("LatencyTotal", "LatencyGrade", "LatencyHint", "LatencyRecord")}
     obs.metrics(values, status=status, request_id=body.get("request_id"), units=units)
 
 
@@ -134,7 +135,8 @@ def make_handler(load_problem, save_code, start_sync, save_profile=None):
             "hint": h.get("text"), "score": r.get("score"), "stars": r.get("stars"),
             "model_version": h.get("model_version"), "problem_version": problem["problem_version"],
             "latency_ms": {"grade": g.get("ms", {}).get("total") or g.get("ms", {}).get("run"),
-                           "hint": h.get("ms"), "total": round((time.perf_counter() - t0) * 1000, 1)},
+                           "hint": h.get("ms"), "record": r.get("ms"),
+                           "total": round((time.perf_counter() - t0) * 1000, 1)},
             "error": h.get("error"),
         })
     return handler

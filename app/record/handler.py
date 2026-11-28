@@ -43,6 +43,7 @@ def make_handler(store, now=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmt
     def handler(ev, context=None):
         t0 = time.perf_counter()
         r = _handle(ev)
+        r["ms"] = obs.elapsed_ms(t0)      # 기록 단계 지연. 접수 Lambda가 LatencyRecord 지표로 낸다 (작업 08-3과 같은 방식)
         obs.log(request_id=ev.get("request_id"), status=(ev.get("grade") or {}).get("status"),
                 problem_version=ev.get("problem_version"), model_version=(ev.get("hint") or {}).get("model_version"),
                 latency_ms=obs.elapsed_ms(t0), error_type="DUPLICATE" if r.get("duplicate") else None)

@@ -1,4 +1,5 @@
 """infra/template.yaml이 설계 규칙(CLAUDE.md, docs/plan.md 4.2·7장)을 지키는지 정적으로 확인한다.
+원본 plan.md와 다르게 정한 권한(접수 Lambda의 releases/·Progress PROFILE, Resource "*" 예외)은 docs/plan-changes.md C04·C18·C19·C20 기준.
 배포하지 않고 YAML만 읽는다."""
 import pathlib
 import re

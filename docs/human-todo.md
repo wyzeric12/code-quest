@@ -145,3 +145,79 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
 - [ ] v1-2. 문제 5개 게시 (2단계, 릴리스 `r1`)
 - [ ] v1-3. 웹 화면 실제 API 연결 (3단계)
 - [ ] v1-4. `scripts/verify-v1.sh cq-dev` → `docs/evidence/v1-*` 커밋 (4단계)
+
+## 품질 지표·CI 보완 (2026-11-28)
+
+명령은 모두 저장소 맨 위 폴더(WSL). 비용은 Haiku 4.5 공시가(입력 $1·출력 $5 / 백만 토큰) 기준 어림이다.
+판단 근거는 `docs/decisions-auto.md` "품질 지표·CI 보완" q-1~q-19.
+
+- [ ] q-1. **검토 후 커밋** (에이전트는 커밋하지 않았다). 새 파일: `factory/mutmut_compare.py`, `prompts/hint-v3.txt`, `prompts/sim-v1.txt`,
+  `tests/sim_students.py`, `tests/test_mutmut_compare.py`, `tests/test_hint_v3.py`, `tests/test_sim_students.py`, `docs/attack-coverage.md`,
+  `docs/evidence/09-mutmut-compare.md`
+- [ ] q-2. (선택, 비용 없음) mutmut 비교 다시 만들기 — 결과는 이미 `docs/evidence/09-mutmut-compare.md`에 있다. 아래 "해석" 절은 다시 돌려도 남는다
+  ```bash
+  uv pip install mutmut==3.8.1
+  python -m factory.mutmut_compare --seeds build/seeds/mbpp/v1 --llm-variants build/variants-mbpp.jsonl \
+    --llm-report build/candidates-v2/gate-report-v2.jsonl --out docs/evidence/09-mutmut-compare.md --jsonl build/mutmut-compare.jsonl
+  ```
+- [ ] q-3. **CI 공격 시험 확인**: main push 후 Actions의 `deploy-dev`에 "원격 공격 시험"이 스모크 다음에 돌고, 아티팩트 `attack-dev`가 남는지.
+  배포 역할(dev)에 추가 권한은 필요 없다 (스모크와 같은 `lambda:InvokeFunction` `cq-dev-grader`). 실패하면 prod 승인 단계가 열리지 않는다
+- [ ] q-4. **힌트 프롬프트 v2 vs v3 비교** (Bedrock 호출 20~40회, 약 **$0.011~$0.067**, 작업 05 실측으로는 v2 10건 $0.0104라 실제로는 약 $0.02~0.03)
+  ```bash
+  python -m tests.eval_hints --prompts hint-v2,hint-v3            # 건식: 호출 수·비용 추정만
+  HINT_MODEL_ID=global.anthropic.claude-haiku-4-5-20251001-v1:0 \
+    python -m tests.eval_hints --prompts hint-v2,hint-v3 --run \
+    --out docs/evidence/05-hint-compare.md --jsonl docs/evidence/05-hint-compare.jsonl
+  ```
+  부르는 API: `bedrock:InvokeModel`(Converse)만, 실행한 사람의 자격 증명. 결과 표의 형식 지표는 어림이므로 "사례별 최종 힌트"를 사람이 읽는다.
+  v3로 바꿀지는 팀이 정한다. 바꾸면 `app/hint/handler.py`의 `PROMPT_VERSION`, 기존 시험의 `hint-v2` 기대값(사람 승인 필요),
+  **HintCache 비우기 또는 캐시 키에 버전 넣기**(decisions q-11)가 같이 필요하다
+- [ ] q-5. **시뮬레이션 학생 평가** (배포된 dev, 릴리스 `r2` 게시 상태여야 함: `RELEASE_ID=r2`)
+  - 비용: 학생 Bedrock 30~90회 + 제출 30~90건(배포 힌트 Lambda가 Bedrock 0~120회) → 약 **$0.04~$0.80** (상한은 모든 호출이 maxTokens를 다 쓸 때. 보통 $0.1~0.2). Lambda·API Gateway·DynamoDB는 프리 티어 수준
+  - 평가 문제마다 새 player_id가 생긴다(Progress PROFILE 30개, Submissions 최대 90개가 dev 테이블에 남음)
+  ```bash
+  python -m tests.sim_students                                     # 건식: 로컬로 30문제 끝까지 + --run 비용 추정
+  SIM_MODEL_ID=global.anthropic.claude-haiku-4-5-20251001-v1:0 \
+    python -m tests.sim_students --run --stack cq-dev \
+    --out docs/evidence/sim-students.md --jsonl docs/evidence/sim-students.jsonl
+  ```
+  부르는 것: API Gateway(HTTP), `bedrock:InvokeModel`(학생 모델), `cloudformation:DescribeStacks`(`--stack`일 때).
+  목표: 해결률 60% 이상, 힌트 후 통과율 50% 이상, 정답 누출률 0% (plan 6장). `GET /stages`에 승인 문제가 30개 미만이면 경고가 나온다
+- [ ] q-6. 배포 후 CloudWatch 지표 `CodeQuest` › `LatencyRecord`(기록 단계 지연)가 보이는지 (작업 08-2와 같은 화면)
+
+## 지침대로 되돌림 — 팩토리 Lambda·model_version·prod 공격 시험 (2026-11-28)
+
+근거: `docs/plan-changes.md` F02~F04, `docs/decisions-auto.md` f-1~f-10. 비용은 Haiku 4.5 공시가(입력 $1·출력 $5 / 백만 토큰) 기준.
+
+- [ ] f-1. **검토 후 커밋** (에이전트는 커밋하지 않았다). 새 파일: `app/factory/__init__.py`, `app/factory/handler.py`, `tests/test_factory_lambda.py`
+- [ ] f-2. **배포 파라미터 추가 (필수).** `GenModelId`는 기본값이 없어서 넣지 않으면 배포가 실패한다
+  - GitHub 저장소 변수: `gh variable set GEN_MODEL_ID --body 'global.anthropic.claude-haiku-4-5-20251001-v1:0'`
+    (선택) `gh variable set HINT_MODEL_LABEL --body 'claude-haiku-4.5'` — 없으면 워크플로가 이 기본값을 쓴다
+  - 로컬 `infra/samconfig.toml`(커밋 안 하는 파일)의 `parameter_overrides`에 `GenModelId="global.anthropic.claude-haiku-4-5-20251001-v1:0"`
+    `HintModelLabel="claude-haiku-4.5"` 추가. 또는 직접:
+  ```bash
+  cd infra && sam build && sam deploy --stack-name cq-dev --region ap-northeast-2 --resolve-s3 \
+    --capabilities CAPABILITY_IAM --confirm-changeset \
+    --parameter-overrides Stage=dev HintModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 \
+      HintModelLabel=claude-haiku-4.5 GenModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 \
+      ReleaseId=r2 AllowedOrigin='*' && cd ..
+  ```
+  (`ReleaseId`는 지금 게시된 릴리스에 맞춘다. r2 게시를 했다면 `r2`)
+  - 배포가 새로 만드는 것: Lambda `cq-dev-factory`, 역할 `FactoryRole`, 로그 그룹 `/aws/lambda/cq-dev-factory`. 부르지 않으면 비용 없음.
+    배포 역할(OIDC)에 IAM 역할·Lambda 생성 권한이 스택 접두사로 묶여 있으면 그대로 된다 (`infra/oidc/README.md`)
+  - `HintModelId`를 다른 모델로 바꾸면 `HintModelLabel`도 같이 바꾼다 (응답 `model_version` = `"{라벨} / hint-v2"`)
+- [ ] f-3. 배포 후 확인: 힌트가 나오는 오답 제출 1건의 응답 `model_version`이 `claude-haiku-4.5 / hint-v2`인지 (plan 4.5 원문)
+- [ ] f-4. (선택, 비용) **팩토리 Lambda로 문제 후보 만들기.** 씨앗은 S3 seeds/에 먼저 올린다 (09-3)
+  ```bash
+  FACTORY=$(aws cloudformation describe-stacks --stack-name cq-dev --query "Stacks[0].Outputs[?OutputKey=='FactoryFunctionName'].OutputValue" --output text)
+  python -m factory.generate --seeds build/seeds/mbpp/v1 --via-lambda "$FACTORY" --version v3          # 건식: 부를 목록만
+  python -m factory.generate --seeds build/seeds/mbpp/v1 --via-lambda "$FACTORY" --version v3 --run    # 씨앗마다 1번
+  ```
+  - 비용: 씨앗 56개 → Bedrock 56회(약 **$0.10**: 작업 09 실측 56회 입력 33,702·출력 13,509토큰. 상한 $0.47 = 출력이 maxTokens 1500을 다 쓸 때), 채점 Lambda 최대 336회(1024MB·수십 ms, 프리 티어 수준),
+    팩토리 Lambda 56회(최대 120초씩, 실제는 수 초)
+  - 결과는 S3 `problems/v3/`와 Problems `candidate`. **학생 화면에는 안 나온다.** 승인은 지금처럼 사람이 터미널에서:
+    로컬 파일이 없으므로 `aws s3 sync s3://$BUCKET/problems/v3 build/factory-v3/problems/v3` 후
+    `python -m factory.approve --dir build/factory-v3 --version v3 --release r3 --seeds build/seeds --publish --bucket $BUCKET --table cq-dev-Problems`
+  - 부르는 API: `lambda:InvokeFunction`(사람 자격 증명). 팩토리 Lambda 자신은 `bedrock:InvokeModel`(생성 모델 1개)·채점 Lambda 호출·seeds/ 읽기·problems/ 쓰기·Problems만
+- [ ] f-5. main push 후 `deploy-prod`(승인 후)에서 "스모크 시험 (prod 배포본)" → "원격 공격 시험 (prod 배포본)"이 돌고 아티팩트 `attack-prod`가 남는지.
+  prod 배포 역할에 추가 권한은 필요 없다 (스모크와 같은 `lambda:InvokeFunction` `cq-prod-grader`). 공격 시험 비용: 채점 Lambda 약 25회(무한 루프 등으로 최대 약 5초씩) — 1센트 미만

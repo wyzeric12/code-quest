@@ -120,3 +120,16 @@ def test_m08_web_not_in_lambda_bundles():
     """웹 파일은 Lambda 묶음에 들어가지 않는다 (Makefile은 함수 폴더와 common만 복사)."""
     mk = (ROOT / "app" / "Makefile").read_text(encoding="utf-8")
     assert "web" not in re.sub(r"#.*", "", mk)
+
+
+def test_m09_recommendation_notice_shows_titles_not_ids():
+    """스테이지 추천 문구는 문제 id가 아니라 제목을 보인다 (목록 응답의 title, 없으면 id)."""
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    view = app[app.index("async function stagesView"):app.index("async function stageView")]
+    notice_line = next(l for l in view.splitlines() if "약한 유형을 연습해 보세요" in l)
+    assert "recTitles" in notice_line and "[...rec].join" not in notice_line
+    assert re.search(r"titleOf = new Map\(\(r\.body\.stages \|\| \[\]\)\.map\(\(s\) => \[s\.problem_id, s\.title \|\| s\.problem_id\]\)\)", view)
+    # 모의 응답의 추천 id는 목록에 있어 제목으로 바뀐다
+    st = load("stages.json")
+    titles = {s["problem_id"]: s["title"] for s in st["stages"]}
+    assert st["recommended"] and all(i in titles for i in st["recommended"])

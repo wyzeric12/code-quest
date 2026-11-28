@@ -2,7 +2,7 @@
 
 입력: 사람이 번역·검토한 JSON 파일들 (형식은 data/mbpp-ko/README.md). 한 파일에 문제 하나.
 출력: {out}/seeds/{dataset}/{version}/{task_id}.json — 힌트 Lambda와 게이트만 읽는 참고 정답 파일.
-      참고 정답 코드는 reference_code 필드 (docs/plan.md 4.3, app/hint/adapters.py와 같은 이름).
+      참고 정답 코드는 reference_code 필드 (docs/plan-changes.md C05, app/hint/adapters.py와 같은 이름).
 
 거절 (하나라도 걸리면 그 문제는 만들지 않는다):
   - 사람 검토 표시(reviewed: true)가 없음        → 번역·검토는 사람이 한다

@@ -1,11 +1,11 @@
 # 코드 퀘스트 배포 (작업 07)
-#   test → build → deploy-dev(+스모크) → deploy-prod(사람 승인 +스모크)
+#   test → build → deploy-dev(+스모크 +원격 공격 시험) → deploy-prod(사람 승인 +스모크 +원격 공격 시험)
 # AWS 접근은 OIDC 역할 위임만 쓴다. 액세스 키를 쓰는 단계는 없다.
 #
 # 사람이 미리 만들 것 (infra/oidc/README.md):
 #   - AWS: GitHub OIDC 공급자, 배포 역할 2개(dev·prod, 신뢰 정책 infra/oidc/trust-*.json)
 #   - GitHub: OIDC sub 형식 변경(repo·context·ref), environment dev·prod(prod는 승인자 지정, main만 배포)
-#   - GitHub environment 시크릿 AWS_DEPLOY_ROLE_ARN (dev·prod 각각), 변수 HINT_MODEL_ID·RELEASE_ID·ALLOWED_ORIGIN
+#   - GitHub environment 시크릿 AWS_DEPLOY_ROLE_ARN (dev·prod 각각), 변수 HINT_MODEL_ID·GEN_MODEL_ID(필수)·HINT_MODEL_LABEL·RELEASE_ID·ALLOWED_ORIGIN
 name: deploy
 
 on:
@@ -107,22 +107,39 @@ jobs:
         working-directory: infra
         env:
           HINT_MODEL_ID: ${{ vars.HINT_MODEL_ID }}
+          HINT_MODEL_LABEL: ${{ vars.HINT_MODEL_LABEL }}
+          GEN_MODEL_ID: ${{ vars.GEN_MODEL_ID }}
           RELEASE_ID: ${{ vars.RELEASE_ID }}
           ALLOWED_ORIGIN: ${{ vars.ALLOWED_ORIGIN }}
         run: |
           test -n "$HINT_MODEL_ID" || { echo "변수 HINT_MODEL_ID가 없습니다"; exit 1; }
+          test -n "$GEN_MODEL_ID" || { echo "변수 GEN_MODEL_ID가 없습니다 (팩토리 Lambda 생성 모델)"; exit 1; }
           sam deploy \
             --stack-name "$STACK" --region "$AWS_REGION" \
             --capabilities CAPABILITY_IAM --resolve-s3 \
             --no-confirm-changeset --no-fail-on-empty-changeset \
             --parameter-overrides "Stage=$STAGE" "HintModelId=$HINT_MODEL_ID" \
+              "HintModelLabel=${HINT_MODEL_LABEL:-claude-haiku-4.5}" "GenModelId=$GEN_MODEL_ID" \
               "ReleaseId=${RELEASE_ID:-r1}" "AllowedOrigin=${ALLOWED_ORIGIN:-*}"
       - name: 스모크 시험 (실패하면 여기서 중단, prod로 넘어가지 않음)
         run: |
           python -m pip install boto3
           GRADER=$(aws cloudformation describe-stacks --stack-name "$STACK" --region "$AWS_REGION" \
             --query "Stacks[0].Outputs[?OutputKey=='GraderFunctionName'].OutputValue" --output text)
+          echo "GRADER=$GRADER" >> "$GITHUB_ENV"
           python -m tests.smoke "$GRADER"
+      # plan 7장 공격 시나리오 1~7을 배포된 채점 Lambda에 보낸다 (lambda:InvokeFunction만, 스모크와 같은 권한).
+      # LLM01·LLM07·LLM10은 test 단계 pytest가 맡는다 (docs/attack-coverage.md).
+      - name: 원격 공격 시험 (실패하면 여기서 중단, prod로 넘어가지 않음)
+        run: python -m tests.attack_remote "$GRADER" --no-timing --out attack-dev.md
+      - name: 공격 시험 결과 보관
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: attack-dev
+          path: attack-dev.md
+          if-no-files-found: ignore
+          retention-days: 30
 
   deploy-prod:
     name: prod 배포 + 스모크 (사람 승인)
@@ -158,19 +175,35 @@ jobs:
         working-directory: infra
         env:
           HINT_MODEL_ID: ${{ vars.HINT_MODEL_ID }}
+          HINT_MODEL_LABEL: ${{ vars.HINT_MODEL_LABEL }}
+          GEN_MODEL_ID: ${{ vars.GEN_MODEL_ID }}
           RELEASE_ID: ${{ vars.RELEASE_ID }}
           ALLOWED_ORIGIN: ${{ vars.ALLOWED_ORIGIN }}
         run: |
           test -n "$HINT_MODEL_ID" || { echo "변수 HINT_MODEL_ID가 없습니다"; exit 1; }
+          test -n "$GEN_MODEL_ID" || { echo "변수 GEN_MODEL_ID가 없습니다 (팩토리 Lambda 생성 모델)"; exit 1; }
           sam deploy \
             --stack-name "$STACK" --region "$AWS_REGION" \
             --capabilities CAPABILITY_IAM --resolve-s3 \
             --no-confirm-changeset --no-fail-on-empty-changeset \
             --parameter-overrides "Stage=$STAGE" "HintModelId=$HINT_MODEL_ID" \
+              "HintModelLabel=${HINT_MODEL_LABEL:-claude-haiku-4.5}" "GenModelId=$GEN_MODEL_ID" \
               "ReleaseId=${RELEASE_ID:-r1}" "AllowedOrigin=${ALLOWED_ORIGIN:-*}"
-      - name: 스모크 시험
+      - name: 스모크 시험 (prod 배포본)
         run: |
           python -m pip install boto3
           GRADER=$(aws cloudformation describe-stacks --stack-name "$STACK" --region "$AWS_REGION" \
             --query "Stacks[0].Outputs[?OutputKey=='GraderFunctionName'].OutputValue" --output text)
+          echo "GRADER=$GRADER" >> "$GITHUB_ENV"
           python -m tests.smoke "$GRADER"
+      # plan 7장 "공격 시나리오 10종 CI 매 배포": prod 배포본에도 1~7을 보낸다 (lambda:InvokeFunction cq-prod-grader만).
+      - name: 원격 공격 시험 (prod 배포본)
+        run: python -m tests.attack_remote "$GRADER" --no-timing --out attack-prod.md
+      - name: 공격 시험 결과 보관 (prod)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: attack-prod
+          path: attack-prod.md
+          if-no-files-found: ignore
+          retention-days: 30

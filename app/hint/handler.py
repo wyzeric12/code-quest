@@ -127,13 +127,16 @@ def build_prompt(ev, reference_src):
 
 
 def make_handler(store, load_reference, call_model, model_id=None, model_label=None,
-                 today=lambda: time.strftime("%Y-%m-%d")):
+                 today=lambda: time.strftime("%Y-%m-%d"), prompt_version=PROMPT_VERSION):
     """store: MemoryHintStore·DynamoHintStore(adapters.py) 또는 시험용 dict.
-    model_id는 lambda_handler가 환경변수 HINT_MODEL_ID에서 받아 넘긴다 (코드에 모델 ID를 두지 않는다)."""
+    model_id는 lambda_handler가 환경변수 HINT_MODEL_ID에서 받아 넘긴다 (코드에 모델 ID를 두지 않는다).
+    prompt_version: 프롬프트 비교 평가(tests/eval_hints.py --prompts)용. 배포(build)는 항상 기본 PROMPT_VERSION.
+    시스템 프롬프트 누출 검사는 그 버전의 프롬프트로 한다. 정답 누출 검사 규칙은 버전과 상관없이 같다."""
     from app.hint.adapters import MemoryHintStore
     if isinstance(store, dict):
         store = MemoryHintStore(store)
     label = model_label or model_id or "unknown"
+    system = SYSTEM if prompt_version == PROMPT_VERSION else load_prompt(prompt_version)
 
     def handler(ev, context=None):
         t0 = time.perf_counter()
@@ -163,7 +166,7 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
 
     def _handle(ev):
         t0 = time.perf_counter()
-        base = {"prompt_version": PROMPT_VERSION, "model_version": f"{label} / {PROMPT_VERSION}"}
+        base = {"prompt_version": prompt_version, "model_version": f"{label} / {prompt_version}"}
         if not store.take_quota(ev["player_id"], today(), DAILY_LIMIT):
             return {**base, "text": None, "source": "none", "error": "HINT_QUOTA"}
         cached = store.get_hint(ev["code_hash"], ev["level"])
@@ -176,11 +179,11 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
         blocked = []
         total = {}                      # 재생성까지 쓴 토큰을 모두 더한다 (토큰 지표·하루 한도 경보용)
         for _ in range(2):  # 최초 1회 + 재생성 1회
-            text, usage = call_model(SYSTEM, prompt, model_id)   # 실패하면 AIUnavailable이 그대로 올라감
+            text, usage = call_model(system, prompt, model_id)   # 실패하면 AIUnavailable이 그대로 올라감
             for k, v in (usage or {}).items():
                 if isinstance(v, (int, float)):
                     total[k] = total.get(k, 0) + v
-            why = leak_check(text, ref, p["buggy_code"], p["bug"]["line"]) or system_prompt_leak(text, SYSTEM)
+            why = leak_check(text, ref, p["buggy_code"], p["bug"]["line"]) or system_prompt_leak(text, system)
             if why is None:
                 store.put_hint(ev["code_hash"], ev["level"], {"text": text})   # 누출 검사를 통과한 힌트만 캐시
                 return {**base, "text": text, "source": "model", "error": None, "leak_blocked": blocked,

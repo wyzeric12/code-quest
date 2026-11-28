@@ -1,3 +1,5 @@
+# 권한: docs/plan.md 7장 표 + 원본과 다르게 정한 부분은 docs/plan-changes.md
+#   (C04·C18 접수 Lambda의 releases/ 읽기·Progress PROFILE 쓰기, C19 Resource "*" 예외, C20 PROFILE 속성 조건)
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >-
@@ -14,6 +16,19 @@ Parameters:
     Description: >-
       힌트용 Bedrock 추론 프로필 ID (예: global.anthropic.claude-haiku-4-5-20251001-v1:0).
       '접두사.제공자.모델' 형식이어야 한다. 권한은 이 프로필과 그 기반 모델에만 준다.
+    AllowedPattern: "^[a-z]+\\.[a-z0-9-]+\\.[A-Za-z0-9:-]+$"
+  HintModelLabel:
+    Type: String
+    Default: claude-haiku-4.5
+    Description: >-
+      힌트 응답 model_version의 모델 표시 이름 (plan 4.5 "claude-haiku-4.5 / hint-v2").
+      HintModelId를 다른 모델로 바꾸면 이 값도 같이 바꾼다.
+    AllowedPattern: "^[A-Za-z0-9._-]{1,64}$"
+  GenModelId:
+    Type: String
+    Description: >-
+      팩토리(버그 생성)용 Bedrock 추론 프로필 ID (예: global.anthropic.claude-haiku-4-5-20251001-v1:0).
+      힌트 모델과 따로 받는다. 권한은 이 프로필과 그 기반 모델에만 준다.
     AllowedPattern: "^[a-z]+\\.[a-z0-9-]+\\.[A-Za-z0-9:-]+$"
   ReleaseId:
     Type: String
@@ -207,6 +222,9 @@ Resources:
   RecordLogGroup:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-record", RetentionInDays: 14 }
+  FactoryLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-factory", RetentionInDays: 14 }
   StateMachineLogGroup:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub "/aws/vendedlogs/states/${AWS::StackName}-submission", RetentionInDays: 14 }
@@ -369,6 +387,58 @@ Resources:
                 Action: [dynamodb:GetItem, dynamodb:PutItem]
                 Resource: [!GetAtt SubmissionsTable.Arn, !GetAtt ProgressTable.Arn]
 
+  # 팩토리 (plan 7장): seeds/ 읽기, problems/ 쓰기, Problems, 생성 모델, 채점 Lambda 호출. 학생 데이터(Submissions·Progress·
+  # HintCache, submissions/)와 releases/(매니페스트는 승인 스크립트가 사람 자격 증명으로 만든다)는 주지 않는다.
+  FactoryRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: factory
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt FactoryLogGroup.Arn
+              - Sid: ReadSeeds
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${Bucket.Arn}/seeds/*"
+              - Sid: WriteProblems
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${Bucket.Arn}/problems/*"
+              # 같은 id의 현재 상태 확인 + candidate 조건부 쓰기. approved로 바꾸는 코드는 묶음에 없다 (app/Makefile)
+              - Sid: ProblemsCandidates
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem]
+                Resource: !GetAtt ProblemsTable.Arn
+              - Sid: InvokeGrader
+                Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt GraderFunction.Arn
+              - Sid: InvokeGenProfile
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${GenModelId}"
+              - Sid: InvokeGenFoundationModelViaProfile
+                Effect: Allow
+                Action: bedrock:InvokeModel
+                Resource:
+                  - !Sub
+                    - "arn:${AWS::Partition}:bedrock:*::foundation-model/${Base}"
+                    - Base: !Join [".", [!Select [1, !Split [".", !Ref GenModelId]], !Select [2, !Split [".", !Ref GenModelId]]]]
+                  - !Sub
+                    - "arn:${AWS::Partition}:bedrock:::foundation-model/${Base}"
+                    - Base: !Join [".", [!Select [1, !Split [".", !Ref GenModelId]], !Select [2, !Split [".", !Ref GenModelId]]]]
+                Condition:
+                  StringEquals:
+                    bedrock:InferenceProfileArn: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${GenModelId}"
+
   StateMachineRole:
     Type: AWS::IAM::Role
     Properties:
@@ -404,7 +474,7 @@ Resources:
                   - logs:DescribeLogGroups
                 Resource: "*"
 
-  # ------------------------------------------------------------------ Lambda 5개 (설정은 docs/plan.md 4.2 표)
+  # ------------------------------------------------------------------ Lambda (설정은 docs/plan.md 4.2 표, 팩토리는 아래 따로)
   QueryFunction:
     Type: AWS::Serverless::Function
     Metadata: { BuildMethod: makefile }
@@ -487,6 +557,7 @@ Resources:
           BUCKET: !Ref Bucket
           HINT_CACHE_TABLE: !Ref HintCacheTable
           HINT_MODEL_ID: !Ref HintModelId
+          HINT_MODEL_LABEL: !Ref HintModelLabel
 
   RecordFunction:
     Type: AWS::Serverless::Function
@@ -501,6 +572,25 @@ Resources:
         Variables:
           SUBMISSIONS_TABLE: !Ref SubmissionsTable
           PROGRESS_TABLE: !Ref ProgressTable
+
+  # 팩토리 (오프라인, plan 4.2). HTTP 경로 없음 — 사람이 python -m factory.generate --via-lambda로 부른다.
+  # Bedrock을 불러야 해서 VPC 밖. 코드는 실행하지 않는다(게이트는 채점 Lambda 호출). 설정은 plan 4.2 표에 없음(—):
+  # 생성 1회 + 변형 3개 × 채점 2회를 기다리므로 시간 제한을 넉넉히 (docs/decisions-auto.md f-4)
+  FactoryFunction:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile, ProjectRootDirectory: .., ContextPath: ../app }
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-factory"
+      Handler: app.factory.handler.lambda_handler
+      Role: !GetAtt FactoryRole.Arn
+      MemorySize: 256
+      Timeout: 120
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          PROBLEMS_TABLE: !Ref ProblemsTable
+          GEN_MODEL_ID: !Ref GenModelId
+          GRADER_FUNCTION: !Ref GraderFunction
 
   # ------------------------------------------------------------------ 제출 처리 흐름
   SubmissionStateMachine:
@@ -668,3 +758,6 @@ Outputs:
   BucketName:
     Description: 문제·씨앗·릴리스·제출 코드 버킷
     Value: !Ref Bucket
+  FactoryFunctionName:
+    Description: 팩토리 함수 이름 (python -m factory.generate --via-lambda 에 넘긴다)
+    Value: !Ref FactoryFunction

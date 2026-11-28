@@ -1,0 +1,317 @@
+# docs/plan.md 변경 기록 (원본 대비)
+
+`docs/plan.md`는 따라야 할 **지침 원본**이라 수정하지 않는다. 원본은 이 파일이 처음 들어간 커밋 **`83d1e4f`**(2026-11-27, "작업 01: 저장소 구성 + 버그 3건 수정")의 내용이다.
+그 뒤 작업 02~09와 2026-11-28 작업(커밋 전)에서 plan.md에 들어갔던 변경을 빠짐없이 여기로 옮기고, plan.md는 원본으로 되돌렸다(2026-11-28).
+앞으로 plan.md·`docs/tasks/`를 바꿀 필요가 생기면 **이 파일 끝 "제안"에 적기만 한다** (규칙: `docs/decisions-auto.md` 맨 위).
+
+성격 구분
+- **구현 설명**: 원본 지침을 그대로 따른 구현의 위치·방법을 적은 것. 지침 내용은 바뀌지 않음
+- **명세 공백 채움**: 원본에 정해져 있지 않은 것을 정한 것. 원본 문장과 충돌하지 않음
+- **⚠ 지침과 다른 결정**: 원본 문장과 다르게 정한 것. 팀 검토 필요 → 아래 "지침과 다른 결정 모아 보기"
+
+근거 표기: `D 08-3` = `docs/decisions-auto.md` 항목, 커밋 해시 = 그 커밋 메시지, "작업 NN" = `docs/tasks/NN-*.md`, "세션" = 2026-11-28 커밋 전 작업.
+
+## 지침과 다른 결정 모아 보기
+
+상태: **남음** = 지금도 지침과 다름(팀 결정 대기), **지침대로 수정됨** = 2026-11-28 사람 결정(P1)으로 원본대로 고침.
+
+| 항목 | 내용 | 원본 문장 | 상태 |
+|---|---|---|---|
+| C04·C18 | 접수 Lambda가 S3 `releases/`를 읽고, Progress 테이블에 PROFILE 항목을 쓴다 | 4.2 "S3 problems/ 읽기 · submissions/ 쓰기 · StartSyncExecution 1개", 7장 주지 않는 것 "테이블 쓰기" | 남음 |
+| C11 | 힌트 응답 `model_version`의 앞부분이 기본으로 모델 ID 전체 | 4.5 "`model_version` = `"claude-haiku-4.5 / hint-v2"`" | **지침대로 수정됨** (F02) |
+| C13 | 팩토리 Lambda를 배포하지 않고 로컬 스크립트로만 | 4.2 "함수 6개 (…팩토리)", 오프라인 흐름 "[팩토리 Lambda] --invoke--> [채점 Lambda: 검증 게이트]" | **지침대로 수정됨** (F03) |
+| C22 | 공격 시나리오 1~7은 dev 배포본에만 보내고 prod 배포본에는 보내지 않음. LLM01·LLM07·LLM10은 배포본이 아니라 pytest(모의 모델)로 | 7장 "공격 시나리오 10종 (CI 매 배포)" | prod 부분 **지침대로 수정됨** (F04). LLM 3종을 모의 pytest로 하는 부분은 남음 |
+| C24 | EMF 차원 `stage`의 값을 문제(스테이지)가 아니라 배포 단계(dev/prod)로 | 7장 "차원은 stage와 status만" (이 서비스에서 stage는 문제를 뜻함: `stage_id`, `GET /stages`) | 남음 |
+
+## 항목
+
+### C00. 파일 권한 (내용 아님)
+
+| | |
+|---|---|
+| 원본 | 파일 모드 `100755` |
+| 바뀐 것 | `100644` |
+| 이유 | 커밋 `4da7d64` "파일 권한 정리" (문서 파일에 실행 권한이 붙어 있었음) |
+| 성격 | 구현 설명 (내용 변경 없음). 되돌릴 때 내용만 원본으로 바꿨고 모드는 `100644`로 둔다 |
+
+### C01. 3장 — 결과 화면 "2단계 보기"
+
+| | |
+|---|---|
+| 원본 | (없음. 3장 표 "결과 … 힌트 1단계 → 2단계"만) |
+| 바뀐 문장 | `- **결과 화면 "2단계 보기":** 같은 코드를 `hint_level: 2`로 다시 제출한다. 새 제출이라 오답 1회(−5)와 2단계 힌트(−20)가 함께 반영되고, 화면에 이를 미리 알린다.` |
+| 이유 | 작업 06 할 일 "결과(힌트 1단계 → "2단계 보기" 버튼으로 같은 코드 재요청 `hint_level: 2`)", 커밋 `cb3f347` |
+| 성격 | 명세 공백 채움 (재요청이 새 제출이라 감점이 겹치는 점은 원본 점수 규칙을 그대로 적용한 결과) |
+
+### C02. 3장 — 기록 화면의 지난 제출 목록
+
+| | |
+|---|---|
+| 원본 | (없음. 3장 표 "기록: 지난 제출을 `request_id`로 다시 보기, 버그 유형별 정답률") |
+| 바뀐 문장 | `- **기록 화면의 지난 제출 목록:** 목록 API가 없으므로 제출할 때 받은 `request_id`를 브라우저(localStorage)에 최근 50개까지 남긴다. 하나를 고르면 `GET /submissions/{request_id}`로 재조회한다. 유형별 정답률은 `GET /progress`의 `weak_types`(1 − 오답률).` |
+| 이유 | 5장 API에 제출 목록 경로가 없음, 커밋 `cb3f347` |
+| 성격 | 명세 공백 채움 |
+
+### C03. 3장 — 화면 코드 위치
+
+| | |
+|---|---|
+| 원본 | (없음) |
+| 바뀐 문장 | `- **화면 코드:** `app/web/` (HTML + 바닐라 JS + CodeMirror 6 CDN, 빌드 도구 없음). API 주소는 `config.js` 한 곳. `MOCK: true`면 `mock/`의 JSON 응답 파일로 동작한다.` |
+| 이유 | 작업 06, 커밋 `cb3f347`. 기술 스택(4.1)·저장소 구조(4.7)와 같음 |
+| 성격 | 구현 설명 |
+
+### C04. 4.2 — Lambda별 책임 표의 접수 Lambda 권한 ⚠
+
+| | |
+|---|---|
+| 원본 | `\| 접수 \| HTTP 입구, 입력 검증, 흐름 시작, 응답 변환 \| S3 problems/ 읽기 · submissions/ 쓰기 · StartSyncExecution 1개 \| 256MB · 20초 \| API 계약 \|` |
+| 바뀐 문장 | `\| 접수 \| HTTP 입구, 입력 검증, 흐름 시작, 응답 변환 \| S3 releases/·problems/ 읽기 · submissions/ 쓰기 · StartSyncExecution 1개 · Progress PROFILE PutItem \| 256MB · 20초 \| API 계약 \|` |
+| 이유 | 커밋 `2f29550` (작업 02): 접수가 릴리스 매니페스트로 문제를 찾고(→ C06), `POST /players`가 player_id·닉네임을 Progress PROFILE에 조건부 생성. 근거 문서는 `docs/specs/dynamodb.md`의 PROFILE 항목 |
+| 성격 | **⚠ 지침과 다른 결정**. 원본 7장은 접수 Lambda에 "테이블 쓰기"를 주지 않는다. 완화책은 C19 (IAM 조건으로 PROFILE 속성만) |
+
+### C05. 4.3 — 참고 정답 파일 형식
+
+| | |
+|---|---|
+| 원본 | (없음. "참고 정답 코드는 이 파일에 넣지 않는다. 힌트 Lambda와 게이트만 S3 seeds/에서 읽는다."까지) |
+| 바뀐 문장 | `**참고 정답 (S3 `seeds/…json`, 힌트 Lambda와 게이트만 읽음):** 정답 코드는 `reference_code` 문자열 필드에 둔다. 출처·라이선스 등 나머지 필드는 작업 09에서 정한다.` + 예시 `{ "task_id": 12, "reference_code": "def sum_even(nums):\n    ..." }` |
+| 이유 | 커밋 `2f29550` (작업 02, 힌트 어댑터가 읽을 필드 이름) |
+| 성격 | 명세 공백 채움 |
+
+### C06. 4.3 — 릴리스 매니페스트 형식
+
+| | |
+|---|---|
+| 원본 | (없음. 4.2 오프라인 흐름에 "S3 releases/{id}/manifest.json"만) |
+| 바뀐 문장 | `**릴리스 매니페스트 (S3 `releases/{release_id}/manifest.json`, 승인 스크립트가 만듦):** 접수 Lambda는 환경변수 `RELEASE_ID`의 매니페스트로 `stage_id` → 문제 파일을 찾는다. 매니페스트에 없는 문제(미승인)는 404 `STAGE_NOT_FOUND`.` + 예시 `{ "release_id": "r1", "problems": { "boundary-012": "problems/v3/boundary-012.json" } }` |
+| 이유 | 커밋 `2f29550` (작업 02). 매니페스트 내용 기준은 D r2-5 |
+| 성격 | 명세 공백 채움 (접수가 매니페스트를 읽는 부분은 C04의 다른 결정과 이어짐) |
+
+### C07. 4.5 — 누출 검사에 SYSTEM_PROMPT 규칙 추가
+
+| | |
+|---|---|
+| 원본 | `- **누출 검사 v2:** `FIXED_LINE`, `REFERENCE_OVERLAP`(7토큰 이상), `CHANGED_TOKEN`(새로 들어간 토큰), `REMOVAL_INSTRUCTION`(지울 토큰 + 지우라는 지시).` |
+| 바뀐 문장 | 원본 문장 뒤에 `여기에 더해 `SYSTEM_PROMPT`(공백·문장부호를 뺀 글자 기준으로 시스템 프롬프트와 20자 이상 이어서 겹침, LLM07)도 같은 방식으로 막는다.` |
+| 이유 | 작업 05 할 일 4 "시스템 프롬프트 요구 사례를 시험에 추가", 7장 공격 시나리오 LLM07, 커밋 `8d541d1`. 기존 4규칙은 그대로(작업 05 "누출 검사 규칙을 느슨하게 바꾸기" 금지) |
+| 성격 | 명세 공백 채움 (규칙을 더한 것, 느슨하게 하지 않음. 20자 기준은 지침에 수치 없음) |
+
+### C08. 4.5 — 시스템 프롬프트 파일
+
+| | |
+|---|---|
+| 원본 | (없음) |
+| 바뀐 문장 | `- **시스템 프롬프트:** `prompts/hint-v2.txt` (파일 이름이 버전). 코드에 본문을 두지 않는다. 빌드할 때 힌트 묶음의 `prompts/`로 들어간다.` |
+| 이유 | 작업 05 할 일 1, 커밋 `8d541d1`. 4.7 저장소 구조의 `prompts/hint-v2.txt`와 같음 |
+| 성격 | 구현 설명 |
+
+### C09. 4.5 — 프롬프트 비교 hint-v3
+
+| | |
+|---|---|
+| 원본 | (없음. 11장 위험 "힌트 품질 미달 → … 프롬프트 버전 비교") |
+| 바뀐 문장 | `- **프롬프트 비교 (11장):** `prompts/hint-v3.txt` — 작업 05 관찰(두 단계를 함께 출력, 2문장 초과, 마크다운, 말로 고칠 방법 안내)을 고친 후보. **배포 기본은 v2 그대로**이고, `tests/eval_hints.py --prompts hint-v2,hint-v3`가 같은 사례로 누출·형식 지표를 비교한다(`make_handler(prompt_version=…)`, 누출 검사 규칙은 버전과 상관없이 같음). v3로 바꾸는 것은 비교 결과를 보고 팀이 정한다.` |
+| 이유 | 세션 사람 요청 3, D q-8~q-11 |
+| 성격 | 구현 설명 (배포 동작은 원본 그대로 v2) |
+
+### C10. 4.5 — 모델 환경변수와 표시 이름
+
+| | |
+|---|---|
+| 원본 | (없음. CLAUDE.md "Bedrock 모델 ID는 환경변수(`HINT_MODEL_ID`)로 받는다") |
+| 바뀐 문장 | `- **모델:** 환경변수 `HINT_MODEL_ID` (템플릿 파라미터 `HintModelId`). 표시 이름은 `HINT_MODEL_LABEL`, 없으면 모델 ID.` |
+| 이유 | 작업 05 할 일 2, 커밋 `8d541d1` |
+| 성격 | 구현 설명 (`HINT_MODEL_ID`) + 명세 공백 채움 (`HINT_MODEL_LABEL`, C11과 이어짐) |
+
+### C11. 4.5 — 응답 `model_version` 형식 ⚠
+
+| | |
+|---|---|
+| 원본 | `- **응답:** `model_version` = `"claude-haiku-4.5 / hint-v2"`.` |
+| 바뀐 문장 | `- **응답:** `model_version` = `"{모델 표시 이름} / hint-v2"` (예: `"global.anthropic.claude-haiku-4-5-20251001-v1:0 / hint-v2"`).` |
+| 이유 | 커밋 `8d541d1`: 모델 ID 하드코딩 금지(CLAUDE.md)라 이름을 코드에 두지 않고 환경변수에서 받음. `HINT_MODEL_LABEL`이 없으면 모델 ID 전체가 들어간다 |
+| 성격 | **⚠ 지침과 다른 결정** (기본값이 원본 문자열과 다름). `HINT_MODEL_LABEL=claude-haiku-4.5`로 배포하면 원본과 같은 문자열이 된다. 기존 증거(`docs/evidence/05-hint-eval.md`, `v1-e2e.md`)는 모델 ID 형식으로 기록됨 |
+| 상태 | **지침대로 수정됨 (2026-11-28, F02)**: 템플릿 파라미터 `HintModelLabel`(기본 `claude-haiku-4.5`) → `HINT_MODEL_LABEL`. 배포 응답은 원문 형식 `"claude-haiku-4.5 / hint-v2"`. 로컬 평가 스크립트(`tests/eval_hints.py`)는 라벨 없이 모델 ID를 그대로 쓴다 |
+
+### C12. 4.6 ⑤ — mutmut 비교 구현
+
+| | |
+|---|---|
+| 원본 | `5. mutmut 규칙 기반 버그와 게이트 통과율 비교.` |
+| 바뀐 문장 | 원본 뒤에 ` → `factory/mutmut_compare.py`가 **실제 mutmut**(3.8.1)을 씨앗마다 임시 프로젝트에서 돌려 같은 게이트에 넣는다. 결과 `docs/evidence/09-mutmut-compare.md`.` |
+| 이유 | 작업 09 "mutmut 비교 스크립트", 세션 사람 요청 1, D q-1~q-5 |
+| 성격 | 구현 설명 |
+
+### C13. 4.6 — 구현 (작업 09) 문단 ⚠
+
+| | |
+|---|---|
+| 원본 | (없음) |
+| 바뀐 문장 (최종) | `**구현 (작업 09):** 로컬 스크립트 `factory/` — `seed.py`(번역본 → seeds/, 사람 검토·출처 필수) → `generate.py`(Bedrock, 사람이 `--run`) → `gate.py`(채점 Lambda 재사용, 거절 사유 코드) → `approve.py --register-candidates`(S3 `problems/v{n}` + Problems `candidate` 등록, 학생 화면엔 안 보임) → `approve.py --publish`(사람이 터미널에서 문제마다 y/n, y만 `approved`, 릴리스 매니페스트는 Problems의 approved 전체라 이전 릴리스 문제도 유지) · `mutants.py`(mutmut 방식 규칙 비교). 번역본 형식 `data/mbpp-ko/README.md`. 기준·판단 근거 `docs/decisions-auto.md` 09, 실행 순서 `docs/human-todo.md` 09. 팩토리 Lambda는 이번 버전에서 배포하지 않는다.` |
+| 바뀐 과정 | 커밋 `37bbbfe`(작업 09)에서 `approve.py`(사람이 터미널에서 문제마다 y/n, 승인된 것만 `--publish`)로 처음 넣고, 커밋 `c96a9c5`(r2)에서 `--register-candidates`·approved 전체 매니페스트로 바꿈 |
+| 이유 | 작업 09 할 일, D 09-7(대체됨)·09-8·09-9, D r2-1~r2-7 |
+| 성격 | 구현 설명 + **⚠ 지침과 다른 결정** 1건: "팩토리 Lambda는 이번 버전에서 배포하지 않는다"(D 09-8). 원본 4.1 "함수 6개"·4.2 오프라인 흐름은 팩토리 Lambda를 둔다 |
+| 상태 | **지침대로 수정됨 (2026-11-28, F03)**: `infra/template.yaml`에 `FactoryFunction`(+`FactoryRole`, 권한은 원본 7장 표 그대로). 로컬 스크립트도 그대로 쓸 수 있다 |
+
+### C14. 4.7 — 저장소 구조의 prompts/
+
+| | |
+|---|---|
+| 원본 | `├─ prompts/      hint-v2.txt, gen-v1.txt, sim-v1.txt` |
+| 바뀐 문장 | `├─ prompts/      hint-v2.txt, hint-v3.txt(비교용), gen-v1.txt, sim-v1.txt` |
+| 이유 | 세션 사람 요청 3 (C09) |
+| 성격 | 구현 설명 |
+
+### C15. 6장 — 시뮬레이션 학생은 문제마다 다른 player_id
+
+| | |
+|---|---|
+| 원본 | (없음) |
+| 바뀐 문장 | `- 시뮬레이션 학생 평가는 **문제마다 다른 `player_id`**를 쓴다. 힌트 하루 한도(`player_id`별 30회)에 걸려 평가가 끊기거나, 앞 문제의 진행도가 점수에 섞이지 않게 하기 위해서다.` |
+| 이유 | 커밋 `e76bd93` "명세 확정": 힌트 하루 한도 30회(player_id별) 확정에 따른 메모 |
+| 성격 | 명세 공백 채움 |
+
+### C16. 6장 — 시뮬레이션 학생 평가 구현
+
+| | |
+|---|---|
+| 원본 | (없음. 6장 표 "시뮬레이션 학생 해결률 (평가 문제 30개) 60% 이상", "필터 후 정답 누출률 0%", "힌트 후 통과율 50% 이상", 4.7 `sim-v1.txt`) |
+| 바뀐 문장 | `- **구현:** `tests/sim_students.py` (학생 프롬프트 `prompts/sim-v1.txt`). 문제마다 `POST /players`로 새 player_id → `GET /stages/{id}`(학생 화면에 보이는 것만) → 제출(1단계) → 틀리면 힌트를 보고 제출(2단계) → 한 번 더, 최대 3회. 평가 문제는 승인 문제 중 MBPP를 씨앗 번호 순으로 30개. 건식(기본)은 실제 핸들러 + 로컬 채점 함수 + 가짜 학생·가짜 힌트(흐름 확인용), `--run`은 실제 API + Bedrock 학생(`SIM_MODEL_ID`, 사람이 실행). 누출 판정은 서버와 같은 `leak_check` + 고친 줄 그대로 포함.` |
+| 이유 | 세션 사람 요청 4, D q-12~q-17 |
+| 성격 | 구현 설명 + 명세 공백 채움 (최대 3회, 문제 고르는 규칙, 지표 분모 정의 — 원본에 없음) |
+
+### C17. 6장 — 게이트 통과율 측정값
+
+| | |
+|---|---|
+| 원본 | (없음. 6장 표 "게이트 통과율 (mutmut과 비교) 60% 이상") |
+| 바뀐 문장 | `- **게이트 통과율 (mutmut과 비교, 2026-11-28 측정):** LLM 86.3% (145/168), 실제 mutmut 95.6% (263/275). mutmut 통과분의 32%는 예외로만 실패하는 단순 변이이고 off_by_one·wrong_init 유형을 만들지 못한다 (`docs/evidence/09-mutmut-compare.md`).` |
+| 이유 | 세션 사람 요청 1 결과 |
+| 성격 | 구현 설명 (측정 결과. 지침 문서가 아니라 증거 문서에 둘 내용) |
+
+### C18. 7장 — 권한 표의 접수 Lambda ⚠
+
+| | |
+|---|---|
+| 원본 | `\| 접수 Lambda \| problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution \| 테이블 쓰기, 다른 Lambda 직접 호출, Bedrock \|` |
+| 바뀐 문장 | `\| 접수 Lambda \| releases/·problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution, Progress PutItem(POST /players의 PROFILE 항목만, 조건부 생성) \| 그 밖의 테이블 쓰기, 다른 Lambda 직접 호출, Bedrock \|` |
+| 이유 | 커밋 `2f29550` (C04와 같음) |
+| 성격 | **⚠ 지침과 다른 결정** (C04와 같은 결정). `infra/template.yaml`·`tests/test_template.py`가 이 권한으로 만들어져 있다 |
+
+### C19. 7장 — `Resource: "*"` 예외
+
+| | |
+|---|---|
+| 원본 | (없음. CLAUDE.md "필요 없는 `"Resource": "*"`를 쓰지 않는다") |
+| 바뀐 문장 | `- **`Resource: "*"` 예외 (AWS가 리소스 단위 제한을 지원하지 않음):** 채점 역할의 VPC 네트워크 인터페이스 관리(`ec2:CreateNetworkInterface` 등), 상태 머신 역할의 로그 전송 설정(`logs:CreateLogDelivery` 등). 그 밖의 권한은 모두 테이블·접두사·함수 단위. 정책 원문은 `infra/template.yaml`, 규칙 확인은 `tests/test_template.py`.` |
+| 이유 | 커밋 `be8ab62` (작업 03) |
+| 성격 | 명세 공백 채움 (AWS가 요구하는 "필요한" 경우를 명시) |
+
+### C20. 7장 — 접수 Lambda의 Progress 쓰기 제한
+
+| | |
+|---|---|
+| 원본 | (없음) |
+| 바뀐 문장 | `- **접수 Lambda의 Progress 쓰기:** IAM 조건 `dynamodb:Attributes`로 PROFILE 속성(`player_id, sk, nickname, updated_at`)만 쓸 수 있게 묶는다. `sk = PROFILE` 제한은 IAM으로 못 걸어 코드의 조건식이 맡는다.` |
+| 이유 | 커밋 `be8ab62` (작업 03) |
+| 성격 | 구현 설명 (C04·C18 ⚠ 지침과 다른 결정의 완화책) |
+
+### C21. 7장 — CI 배포 역할 (OIDC)
+
+| | |
+|---|---|
+| 원본 | (없음. 7장 표 "GitHub Actions \| OIDC 배포 역할, 특정 저장소·브랜치 \| 장기 키") |
+| 바뀐 문장 | `- **CI 배포 역할 (OIDC):** dev·prod 역할 2개. 저장소 OIDC sub 형식을 `repo`·`context`·`ref`로 바꿔 신뢰 정책이 `repo:{저장소}:environment:{dev\|prod}:ref:refs/heads/main`과 정확히 일치할 때만 위임한다. prod는 GitHub environment 승인을 거친다. 초안과 사람이 할 단계는 `infra/oidc/`.` |
+| 이유 | 작업 07, 커밋 `f165fe5` |
+| 성격 | 명세 공백 채움 |
+
+### C22. 7장 — 공격 시나리오 10종의 CI 분담 ⚠
+
+| | |
+|---|---|
+| 원본 | `- **공격 시나리오 10종 (CI 매 배포):** 무한 루프, 메모리 폭탄, 자기 복제 프로세스, 환경변수 출력, 외부 접속, 파일 쓰기, `sys.exit` 위장, 주석 프롬프트 인젝션(LLM01), 시스템 프롬프트 요구(LLM07), 힌트 대량 호출(LLM10).` |
+| 바뀐 문장 | 원본 뒤에 ` 1~7은 `deploy-dev`의 스모크 다음 "원격 공격 시험"(`tests.attack_remote`, 실패하면 prod 중단), LLM01·LLM07·LLM10과 1~7의 하위 방어는 `test` 단계 pytest. 시나리오별 시험 표는 `docs/attack-coverage.md`.` |
+| 이유 | 세션 사람 요청 2 ("dev 스모크 다음에 원격 공격 시험 단계를 추가하고, 실패하면 prod로 가지 않게"), D q-6·q-7 |
+| 성격 | 구현 설명 + **⚠ 지침과 다른 결정**(해석): prod 배포 때는 prod 배포본에 공격을 보내지 않고(같은 빌드라 dev 결과로 갈음), LLM 3종은 배포본·실제 모델이 아니라 모의 모델 pytest로 확인한다. "매 배포"를 "배포 파이프라인마다"로 읽은 것 |
+| 상태 | prod 부분 **지침대로 수정됨 (2026-11-28, F04)**: prod 배포 뒤에도 스모크 → 원격 공격 시험. LLM01·LLM07·LLM10을 모의 모델 pytest로 확인하는 부분은 **남음** (실제 모델로 보내면 배포마다 비용, 판정이 흔들림. 팀 결정 대기) |
+
+### C23. 7장 — EMF 지표의 단계별 지연 이름
+
+| | |
+|---|---|
+| 원본 | `- **EMF 지표:** 제출 수, 통과율, 지름길 비율, 단계별 지연, 시간 초과 수, 누출 차단 수, 토큰 수. 차원은 stage와 status만.` |
+| 바뀐 문장 | `단계별 지연` → `단계별 지연(`LatencyTotal`·`LatencyGrade`·`LatencyHint`·`LatencyRecord`)` |
+| 이유 | 세션 사람 요청 5, D q-18 |
+| 성격 | 구현 설명 |
+
+### C24. 7장 — 구현 (작업 08) 문단 ⚠
+
+| | |
+|---|---|
+| 원본 | (없음) |
+| 바뀐 문장 | `- **구현 (작업 08):** 로그·지표는 `app/common/obs.py`(로그 필드 허용 목록, EMF 네임스페이스 `CodeQuest`, 차원 값 stage = 배포 단계). 제출 지표는 접수 Lambda가 낸다. 경보 4개는 `infra/template.yaml`, 쿼리는 `docs/queries.md`, 수치·판단 근거는 `docs/decisions-auto.md` 08.` |
+| 이유 | 작업 08, 커밋 `2c2c282`, D 08-1·08-3 |
+| 성격 | 구현 설명 + **⚠ 지침과 다른 결정**(해석) 1건: "차원 값 stage = 배포 단계"(D 08-1). 이 서비스에서 stage는 문제를 뜻하므로 원본 의도는 문제별 지표였을 수 있다. 비용(사용자 지표 수) 때문에 배포 단계로 정함. "제출 지표는 접수 Lambda가 낸다"(D 08-3)는 명세 공백 채움 |
+
+## 합계
+
+항목 25개 (C00 파일 권한 1 + 내용 24). 성격별(항목 하나가 둘 이상일 수 있음):
+구현 설명 14 (C00·C03·C08·C09·C10·C12·C13·C14·C16·C17·C20·C22·C23·C24),
+명세 공백 채움 11 (C01·C02·C05·C06·C07·C10·C15·C16·C19·C21·C24),
+**⚠ 지침과 다른 결정 6항목** (C04·C11·C13·C18·C22·C24. C04·C18은 같은 결정이라 결정으로는 5개: 접수 권한, model_version, 팩토리 Lambda 미배포, 공격 시나리오 CI 분담, EMF stage 차원 값).
+
+2026-11-28 이후 남은 지침과 다른 결정: **C04·C18(접수 권한), C22의 LLM 부분, C24(EMF stage 값)** — 결정 기준 3개.
+
+## plan.md 밖의 변경과 지침의 관계 (2026-11-28 이후)
+
+plan.md는 원본 그대로 두고, 코드·템플릿·워크플로를 바꾼 것과 그 지침 근거를 적는다.
+
+### F01. 참고: 작업 04 스모크 실행 명령
+
+| | |
+|---|---|
+| 내용 | `docs/tasks/04-grader-aws-check.md`의 스모크 실행 명령은 **받은 키트 원본부터 `python -m tests.smoke`**였다. 프로젝트 공유 사본만 `python tests/smoke.py`로 되어 있었다 |
+| 지침과의 관계 | 참고 항목 (변경 없음). 저장소의 tasks/04와 워크플로·`tests/smoke.py` 안내는 `python -m tests.smoke`로 같다 |
+| 근거 | 사람 기록 요청 (2026-11-28) |
+
+### F02. 힌트 응답 `model_version` (C11)
+
+| | |
+|---|---|
+| 지침 | 4.5 "`model_version` = `"claude-haiku-4.5 / hint-v2"`" |
+| 바꾼 것 | 템플릿 파라미터 `HintModelLabel` (기본 `claude-haiku-4.5`) → 힌트 Lambda 환경변수 `HINT_MODEL_LABEL`. 워크플로가 GitHub 변수 `HINT_MODEL_LABEL`(없으면 기본값)을 넘긴다 |
+| 지침과의 관계 | **지침대로 수정** |
+| 근거 | D f-1, 시험 `test_t13`·`test_h06` |
+
+### F03. 팩토리 Lambda (C13)
+
+| | |
+|---|---|
+| 지침 | 4.1 "함수 6개", 4.2 오프라인 흐름 "[팩토리 Lambda] --Converse--> [Bedrock: 버그 생성] / --invoke--> [채점 Lambda: 검증 게이트] --> S3 problems/v{n} + DynamoDB Problems(candidate)", 7장 "팩토리 Lambda: seeds/ 읽기, problems/ 쓰기, Problems, 생성 모델, 채점 Lambda 호출 / 주지 않는 것: 학생 데이터" |
+| 바꾼 것 | `FactoryFunction`·`FactoryRole`·`FactoryLogGroup`·출력 `FactoryFunctionName`·파라미터 `GenModelId`(기본값 없음). `app/factory/handler.py`: 씨앗 1개 → 생성 → 게이트(채점 Lambda 호출) → 통과분 S3 `problems/{version}/` + Problems `candidate`. 로컬 `python -m factory.generate --via-lambda <함수> --version v{n}` |
+| 지침과의 관계 | **지침대로 수정**. 지침에 없어 정한 것(명세 공백 채움): 설정 256MB·120초, 입력 형식, 중복 해시는 한 호출 안에서만 (D f-4~f-6) |
+| 근거 | D f-2~f-8, f-10, 시험 `tests/test_factory_lambda.py` |
+
+### F04. prod 배포 뒤 스모크 + 원격 공격 시험 (C22)
+
+| | |
+|---|---|
+| 지침 | 7장 "공격 시나리오 10종 (CI 매 배포)" |
+| 바꾼 것 | `deploy-prod`: sam deploy → 스모크 → 원격 공격 시험(`tests.attack_remote --no-timing`) → 결과 아티팩트 `attack-prod` |
+| 지침과의 관계 | **지침대로 수정** (1~7). LLM 3종은 여전히 test 단계 pytest (C22 남은 부분) |
+| 근거 | D f-9 (q-6 대체), 시험 `test_w09` |
+
+### F05. CLAUDE.md·AGENTS.md 작업 방식 5번 (P2)
+
+| | |
+|---|---|
+| 바꾼 것 | "설계가 바뀌었으면 `docs/plan.md`나 `docs/specs/`도 같이 고치고" → "설계가 바뀌었으면 `docs/plan.md`·`docs/tasks/`는 고치지 말고 `docs/plan-changes.md` '제안'에 적고, `docs/specs/`는 팀 확인 후 고치고" |
+| 지침과의 관계 | 작업 규칙 변경 (사람 결정). plan.md·tasks 내용은 그대로 |
+
+## 제안 (plan.md·docs/tasks/를 바꾸고 싶을 때 여기에만 적는다)
+
+| # | 날짜 | 제안 | 이유 | 상태 |
+|---|---|---|---|---|
+| P1 | 2026-11-28 | 위 "지침과 다른 결정" 5개를 팀이 검토해 plan.md에 반영할지, 코드를 원본대로 되돌릴지 정한다 | 지침 원본과 구현이 어긋난 상태 | 일부 결정: C11·C13·C22(prod)는 지침대로 수정(F02~F04). **C04·C18, C22(LLM), C24는 대기** |
+| P2 | 2026-11-28 | CLAUDE.md·AGENTS.md 작업 방식 5번("설계가 바뀌었으면 `docs/plan.md`나 `docs/specs/`도 같이 고치고")을 "`docs/plan-changes.md`에 제안으로 적고"로 바꾼다 | `docs/decisions-auto.md` 맨 위 규칙(plan.md 수정 금지)과 충돌 | **해결됨** (2026-11-28 사람 결정, F05) |

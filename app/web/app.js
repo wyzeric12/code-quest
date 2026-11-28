@@ -133,6 +133,9 @@ async function stagesView() {
   const r = await api.stages(p.player_id);
   if (r.status !== 200) return show(nav("stages"), notice(errorText(r.status, r.body)));
   const rec = new Set(r.body.recommended || []);
+  // 추천 문구는 문제 id 대신 제목으로 (목록에 없는 id는 id 그대로)
+  const titleOf = new Map((r.body.stages || []).map((s) => [s.problem_id, s.title || s.problem_id]));
+  const recTitles = [...rec].map((id) => titleOf.get(id) || id);
   const card = (s) => el("a", { class: `stage ${rec.has(s.problem_id) ? "recommended" : ""}`, href: `#/stage/${encodeURIComponent(s.problem_id)}` },
     el("strong", {}, s.title || s.problem_id),
     el("span", { class: "tag" }, bugLabel(s.bug_type)),
@@ -141,7 +144,7 @@ async function stagesView() {
     rec.has(s.problem_id) ? el("span", { class: "badge" }, "추천") : null);
   show(nav("stages"),
     el("h1", {}, "스테이지"),
-    rec.size ? notice(`약한 유형을 연습해 보세요: ${[...rec].join(", ")}`, "info") : null,
+    rec.size ? notice(`약한 유형을 연습해 보세요: ${recTitles.join(", ")}`, "info") : null,
     (r.body.stages || []).length ? el("div", { class: "grid" }, r.body.stages.map(card)) : el("p", { class: "muted" }, "아직 열린 문제가 없어요."));
 }
 

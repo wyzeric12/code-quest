@@ -58,12 +58,14 @@ cd ..
 ```
 
 `infra/samconfig.toml`은 커밋하지 않는 파일이다. 없는 팀원은 같은 값을 직접 준다
-(`--parameter-overrides`를 주면 samconfig의 값을 **모두** 대신하므로 4개를 다 적는다):
+(`--parameter-overrides`를 주면 samconfig의 값을 **모두** 대신하므로 다 적는다. 2026-11-28부터 `GenModelId`(팩토리 Lambda 생성 모델, 필수)와
+`HintModelLabel`(기본 `claude-haiku-4.5`)이 추가됐다 — `docs/plan-changes.md` F02·F03):
 
 ```bash
 cd infra && sam build && sam deploy --stack-name cq-dev --region ap-northeast-2 --resolve-s3 \
   --capabilities CAPABILITY_IAM --confirm-changeset \
-  --parameter-overrides Stage=dev HintModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 ReleaseId=r1 AllowedOrigin='*' \
+  --parameter-overrides Stage=dev HintModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 \
+    HintModelLabel=claude-haiku-4.5 GenModelId=global.anthropic.claude-haiku-4-5-20251001-v1:0 ReleaseId=r1 AllowedOrigin='*' \
   && cd ..
 ```
 

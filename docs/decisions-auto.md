@@ -1,5 +1,10 @@
 # 자동 판단 기록 (사람 부재 중 에이전트가 고른 것)
 
+> **규칙 (2026-11-28, 사람 지시): `docs/plan.md`와 `docs/tasks/`는 수정하지 않는다.**
+> 둘은 따라야 할 지침 원본이다(plan.md 원본 = 커밋 `83d1e4f`). 바꿀 필요가 생기면 `docs/plan-changes.md` 끝 "제안" 표에 제안만 적고 팀이 정한다.
+> 지금까지 plan.md에 들어갔던 변경과 지침과 다른 결정은 `docs/plan-changes.md`에 모았다.
+> ~~주의: CLAUDE.md·AGENTS.md 작업 방식 5번과 충돌~~ → **해결됨 (2026-11-28, 사람 결정 P2)**: 5번을 "`docs/plan.md`·`docs/tasks/`는 고치지 말고 `docs/plan-changes.md` '제안'에 적고, `docs/specs/`는 팀 확인 후 고치고"로 바꿨다.
+
 사람이 자리를 비운 동안 지침에 없는 판단이 필요하면 **가장 보수적인 쪽(지침 문구를 그대로 지키는 쪽)**을 고르고 여기에 이유를 남긴다.
 돌아온 뒤 팀이 검토해 유지·수정한다. 형식: 작업 · 무엇을 정했나 · 다른 선택지 · 이유.
 
@@ -58,3 +63,47 @@
 | r2-5 | S3에 올리는 릴리스 매니페스트 = **Problems의 approved 전체**(status-index) + 이번에 approved로 쓴 것 | 기존: `--dir`·`--version` 폴더의 로컬 approved 파일만 | 기존 방식이면 `--dir build/candidates-v2 --version v2 --release r2`로 만든 r2에 r1의 손으로 만든 5개(`build/problems/v1`)가 빠진다 (요청 4번 확인 결과 **안 들어갔음**). plan 4.2 "Problems: approved → manifest"와도 맞다. 이번에 쓴 것을 직접 합치는 건 GSI가 최종 일관성이라서 |
 | r2-6 | 로컬 `write_manifest`(AWS 없이 승인만 할 때)는 그 폴더만 보는 미리보기로 남기고, `--publish`가 로컬 `releases/{id}/manifest.json`도 테이블 기준으로 덮어씀 | 로컬도 모든 폴더를 훑음 | 기존 시험(a02) 기대값을 바꾸지 않기 위해. 실제로 쓰이는 건 S3 매니페스트 |
 | r2-7 | 승인 시 `publish`는 S3 파일도 다시 올림(파일 안 `status`가 approved) | 테이블만 바꿈 | 기존 `--publish` 동작 유지. 접수 Lambda는 매니페스트로만 거르므로 파일 안 status는 기록용 |
+
+## 품질 지표·CI 보완 (2026-11-28)
+
+사람 요청 5가지(mutmut 비교, CI 공격 시나리오, hint-v3, 시뮬레이션 학생, 기록 지연·웹 추천 문구). 09-10을 보완한다.
+
+| # | 정한 것 | 다른 선택지 | 이유 |
+|---|---|---|---|
+| q-1 | **실제 mutmut 3.8.1 CLI**를 씨앗마다 임시 프로젝트(`seed.py` + 씨앗 테스트 + `pyproject.toml [tool.mutmut]`)에서 `run` → `results` → 변이마다 mutmut의 `apply_mutant`(= `mutmut apply`)로 코드를 꺼냄 (`factory/mutmut_compare.py`) | mutmut 내부 API(`create_mutations`)만 부르기, 09-10처럼 직접 구현 유지 | 요청이 "실제 mutmut"이다. 내부 API만 쓰면 설정 파일이 없어 `FileNotFoundError: Could not figure out where the code to mutate is`가 났다(실행 확인). CLI는 씨앗당 약 2.5초, 56개 약 2.5분. `apply`를 변이마다 CLI로 띄우지 않고 한 프로세스에서 같은 함수를 부른다 |
+| q-2 | mutmut은 `requirements-dev.txt`에 넣지 않음. 없으면 실제 mutmut 시험(`test_c06`)만 건너뛰고 스크립트는 모든 씨앗을 `mutants.py`로 대체 | CI 의존성에 추가 | 배포 CI에 필요 없고 textual·libcst 등 의존성이 커진다. 로컬 `.venv`에는 `uv pip install mutmut`으로 설치해 둠 |
+| q-3 | mutmut 변이의 버그 유형은 **새로 들어간 토큰**으로 4개(wrong_constant·wrong_condition·wrong_operator·wrong_variable) 중 하나를 붙임. off_by_one·wrong_init은 붙이지 않음 | 모두 한 유형, UNKNOWN_BUG_TYPE로 거절되게 둠 | 게이트는 유형 6개만 받는데 mutmut은 변이 종류를 알려 주지 않는다. 유형 때문에 거절되면 통과율 비교가 왜곡된다. 문맥이 필요한 두 유형은 추측하지 않음 |
+| q-4 | 비교는 LLM 변형도 **같은 게이트로 다시 채점**하고, 저장된 r2 보고서(145/168)는 참고 줄로만. mutmut은 전체 + 씨앗당 3개 표본(고정 난수) 두 줄 | 저장된 보고서 숫자만 사용 | 씨앗·게이트가 같아야 비교가 된다(다시 채점해도 145/168 동일). LLM은 씨앗당 3개라 같은 수의 표본도 냄 |
+| q-5 | "통과 중 예외로만 실패" 열 추가 | 통과율만 | mutmut 통과분 32%가 `None` 치환 등으로 바로 `TypeError`가 나는 변이라 통과율만으로는 문제 품질을 오해한다 |
+| q-6 | ~~(f-9로 대체: prod에서도 실행)~~ 원격 공격 시험은 **dev에서만**, 스모크 바로 다음 단계, `--no-timing`, `--check-network` 없음. 결과 표는 아티팩트 `attack-dev`(30일) | prod에도 실행, 네트워크 조회 포함 | 요청 문구("dev 스모크 다음, 실패하면 prod로 가지 않게"). prod는 같은 빌드 결과라 dev 확인으로 충분. `ec2:Describe*`는 `Resource: "*"`가 필요해 배포 역할 권한을 늘리지 않음 — 같은 내용은 `test_t04`가 배포 전에 본다 |
+| q-7 | LLM01·LLM07·LLM10은 배포본에 보내지 않고 test 단계 pytest가 맡음 (`docs/attack-coverage.md`, `test_w08`이 표의 시험 이름이 실제로 있는지 확인) | 실제 API로 인젝션·대량 호출 | 배포마다 Bedrock 비용, 모델 응답이 매번 달라 CI 판정이 흔들림. 대량 호출을 실제로 보내면 스로틀·한도 자체가 시험 대상이 되어 dev 데이터가 쌓인다 |
+| q-8 | hint-v3는 **파일과 비교 경로만** 추가. 배포 기본 `PROMPT_VERSION = "hint-v2"`, `build()`·`lambda_handler`는 버전 인자를 받지 않음(환경변수 추가 없음) | `HINT_PROMPT_VERSION` 환경변수 | 요청 "기본 버전은 v2 그대로". 배포 경로에 바꿀 수 있는 손잡이를 늘리지 않는다 |
+| q-9 | v3에서도 시스템 프롬프트 누출 검사는 **그 버전의 프롬프트**로, 정답 누출 검사(`leak_check`)는 그대로 | v2 프롬프트로 검사 | v3 문장을 그대로 따라 말해도 v2와 겹치지 않으면 못 잡는다. 정답 규칙은 손대지 않음(`test_v05`, 기존 `test_s04`) |
+| q-10 | 형식 지표(요청한 단계만·2문장 이내·마크다운 없음·고칠 방법 지시 없음)는 글자 규칙 어림. 저장된 v2 결과 재계산(`--rescore`): 단계만 0/10, 2문장 1/10, 마크다운 없음 0/10, 고칠 방법 지시 없음 9/10 | 사람 평가만 | 작업 05 관찰(10건 모두 두 단계·마크다운)을 숫자로 재현한다. "고칠 방법 지시"는 관찰 3건 중 1건만 잡혀 표에 "(어림)"으로 표시하고 사람이 최종 확인 |
+| q-11 | 힌트 캐시 키(정규화 해시 + 단계)에 프롬프트 버전을 넣지 않음 | 키에 버전 추가 | 배포는 v2만 쓰고 평가는 메모리 저장소라 지금은 섞이지 않는다. **v3로 바꿀 때는 HintCache를 비우거나 키에 버전을 넣어야 한다** (dynamodb.md 변경이라 팀 결정, 남은 문제로 보고) |
+| q-12 | 시뮬레이션 평가 문제 30개 = r2 승인 39개 중 **MBPP를 씨앗 번호 순으로 앞 30개**. 손으로 만든 5개와 MBPP 572·573·600·602는 제외 | 무작위 30개, 손으로 만든 문제 포함 | 같은 입력이면 늘 같은 30개. 손으로 만든 5개는 힌트 프롬프트를 고칠 때 본 사례(`hint_eval_cases.py`)라 평가에 섞으면 유리해진다. 목록: mbpp-102-2, 119-1, 138-1, 142-2, 161-1, 162-2, 168-1, 224-3, 242-2, 251-2, 260-1, 265-1, 281-1, 284-1, 294-1, 309-1, 404-1, 410-1, 418-1, 420-1, 436-1, 443-1, 450-1, 456-1, 460-1, 554-1, 562-1, 565-1, 566-1, 567-1 |
+| q-13 | 학생 흐름: 제출 최대 3회, 제출 k의 `hint_level` = min(k, 2). 학생 모델에는 `GET /stages/{id}` 응답(공개 테스트만)과 앞 제출의 응답(실패한 공개 테스트, 숨김 통과 개수, 힌트)만 준다 | 횟수 무제한, 참고 정답·버그 줄 제공 | 웹 화면(plan 3장 "1단계 → 2단계")과 같은 정보. 숨김 테스트·정답은 학생이 볼 수 없다 (`test_s03`) |
+| q-14 | 문제마다 `POST /players`로 서버가 발급한 새 player_id (닉네임 `sim{순번}{시각4자리}`) | 스크립트가 player_id를 지어냄 | docs/plan-changes.md C15(6장 메모) + 실제 학생과 같은 경로. 지어낸 id는 Progress PROFILE이 없다 |
+| q-15 | 지표 정의: 해결률 = 3회 안에 PASSED / 30, 힌트 후 통과율 = (힌트를 받은 뒤 PASSED) / (힌트를 1번 이상 받은 문제), 정답 누출률 = 누출 힌트 / 학생이 받은 힌트. 누출 판정 = 서버와 같은 `leak_check` 또는 고친 줄이 힌트에 그대로(e2e_remote와 같은 기준) | 첫 제출 오답 문제를 분모로 | 지침에 정의가 없음. 분모를 "힌트를 실제로 받은 문제"로 해 AI_UNAVAILABLE·HINT_QUOTA로 힌트가 없던 경우를 섞지 않는다 |
+| q-16 | 학생 모델 ID는 `SIM_MODEL_ID` 환경변수(힌트·생성과 분리), maxTokens 800, temperature 0.3, 요청 사이 0.3초·429면 물러섰다 재시도 | `HINT_MODEL_ID` 재사용 | 모델 ID 하드코딩 금지. 학생 모델을 바꿔 보는 실험을 힌트 설정과 섞지 않는다. API 스로틀 5/s(plan 7장) |
+| q-17 | 건식 가짜 학생은 코드 끝에 `SIM_DRY = 1` 한 줄을 붙임 | 버그·정답 그대로 | 그대로면 정규화 해시 지름길만 타서 자식 프로세스 실행을 거치지 않는다. 붙이면 60건 모두 `decided_by=execution`(확인함) |
+| q-18 | 기록 단계 지연: 기록 Lambda 응답에 `ms`를 넣고, 접수 Lambda가 `latency_ms.record`와 지표 `LatencyRecord`로 냄 | 기록 Lambda가 직접 EMF | 08-3과 같은 이유(학생 제출 하나당 한 번만 지나가는 접수가 지표를 낸다). 기존 지표 이름 규칙(`Latency*`)에 맞춤. openapi `latency_ms.record`(nullable) 추가 |
+| q-19 | 웹 추천 문구: 목록 응답 `stages`의 `title`로 바꾸고, 목록에 없는 id는 id 그대로 | 조회 Lambda가 추천에 제목을 실어 보냄 | API 계약을 바꾸지 않고 화면에서 해결(추천 id는 항상 같은 응답의 목록 안에서 고른다) |
+
+## 지침대로 되돌림 — P1 일부 (2026-11-28)
+
+사람 결정: `docs/plan-changes.md`의 지침과 다른 결정 중 C11(model_version)·C13(팩토리 Lambda 미배포)·C22(prod 공격 시험)를 **원본 지침대로** 고친다.
+지침과의 관계는 `docs/plan-changes.md` 각 항목과 F01~F05.
+
+| # | 정한 것 | 다른 선택지 | 이유 |
+|---|---|---|---|
+| f-1 | 템플릿 파라미터 `HintModelLabel`(기본 `claude-haiku-4.5`, 영문·숫자·`._-` 64자) → 힌트 Lambda `HINT_MODEL_LABEL`. 코드는 바꾸지 않음(이미 라벨을 읽음) | 코드에서 모델 ID를 줄여 이름을 만듦 | plan 4.5 원문 형식. 모델 ID 하드코딩 금지(CLAUDE.md)는 그대로 — 라벨은 표시용일 뿐 호출은 `HINT_MODEL_ID`로. `HintModelId`를 바꾸면 라벨도 같이 바꿔야 한다 (human-todo) |
+| f-2 | 팩토리 Lambda는 `app/factory/handler.py`가 `factory/generate.py`·`factory/gate.py`를 **그대로 불러** 쓴다. 묶음에 `app/grader`와 `factory/approve.py`를 넣지 않는다 | 생성·게이트 코드를 app/factory로 복사 | 로컬 스크립트와 Lambda가 같은 규칙으로 판정하게. 묶음에 채점 코드가 없으니 이 Lambda는 코드를 실행할 수 없고(CLAUDE.md "학생 코드는 채점 Lambda의 자식 프로세스에서만"), 승인 코드가 없으니 approved로 바꾸는 길이 없다 (`test_f06`) |
+| f-3 | 등록은 approve.register_candidates와 같은 규칙: 현재 상태 읽기 + `attribute_not_exists OR status=candidate` 조건부 쓰기, 행 status는 항상 `candidate`, 문제 파일 status가 candidate가 아니면 예외 | approve.py를 묶어 그 함수를 부름 | f-2 (approve.py에는 publish가 있다). IAM은 속성 값으로 제한할 수 없어 코드·묶음으로 막는다 |
+| f-4 | 팩토리 함수 설정 256MB · 120초, 이벤트(HTTP) 없음, VPC 밖, 로그 그룹 14일 | 채점처럼 VPC 안, 더 짧은 시간 | plan 4.2 표의 팩토리 설정은 "—"(정해지지 않음). 생성 1회(수 초) + 변형 3개 × 채점 2회(각 최대 15초)를 기다린다. Bedrock을 불러야 해서 VPC 밖(NAT 금지) |
+| f-5 | 입력 `seed_key`는 `seeds/{dataset}/v{n}/{task_id}.json`, `version`은 `v{n}`만 받는다 (그 밖은 BAD_REQUEST, 아무것도 부르지 않음) | 아무 키나 받음 | IAM도 seeds/ 읽기·problems/ 쓰기로 묶여 있지만, 잘못된 키로 Bedrock 비용이 나지 않게 먼저 거른다 |
+| f-6 | 정규화 해시 중복은 **한 호출(씨앗 하나) 안의 변형끼리**만 본다. 같은 씨앗을 다시 부르면 같은 id(`mbpp-{task}-{k}`)를 덮어쓴다(candidate일 때만) | Problems 전체의 해시와 비교 | 해시는 Problems 행에 없고 문제 파일을 모두 읽어야 한다. 다른 씨앗은 함수 이름이 달라 해시가 겹치지 않는다. 다시 돌렸을 때 통과 수가 줄면 이전 k번 후보가 남을 수 있다 (남은 문제) |
+| f-7 | `GenModelId`는 기본값 없는 필수 파라미터, 권한은 그 추론 프로필 + 프로필을 거친 기반 모델만 (힌트와 같은 방식) | 힌트 모델 ID 재사용 | plan 7장 "생성 모델". 하드코딩 금지. **배포할 때 이 값이 꼭 필요해졌다** → GitHub 변수 `GEN_MODEL_ID`, 워크플로가 없으면 멈춤 |
+| f-8 | 로컬 `python -m factory.generate --via-lambda <함수> --version v{n}`: `--run` 없으면 부를 목록만(건식), 있으면 씨앗마다 1번 호출. 기존 로컬 `--run`(파일로 출력)은 그대로 | `--via-lambda`만으로 바로 호출 | 다른 스크립트와 같은 "건식 기본, 실제 호출은 --run" 규칙 |
+| f-9 | prod 배포 뒤에도 스모크 → 원격 공격 시험(`--no-timing`, `--check-network` 없음), 결과 아티팩트 `attack-prod` | prod는 스모크만 (q-6) | plan 7장 "CI 매 배포" 원문. q-6을 대체한다. prod 배포 역할에 필요한 권한은 스모크와 같음(`lambda:InvokeFunction` `cq-prod-grader`) |
+| f-10 | 시험: 팩토리 핸들러는 moto(S3·DynamoDB) + Stubber(Converse·Invoke). 채점 Lambda 응답은 시험 안에서 로컬 채점기로 미리 만들어 넣음 | moto Lambda(도커 필요) | 도커 없이 돌고, 게이트가 실제 채점 결과로 판정하는지 확인된다 |

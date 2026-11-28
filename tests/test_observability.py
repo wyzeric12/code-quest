@@ -197,3 +197,20 @@ def test_o09_fallback_still_counts_tokens(out):
     assert r["source"] == "fallback" and r["usage"] == {"inputTokens": 600, "outputTokens": 50}
     emf = [x for x in lines(out) if "_aws" in x]
     assert emf[-1]["Tokens"] == 650 and emf[-1]["LeakBlocked_FIXED_LINE"] == 2
+
+
+@linux_only
+def test_o10_record_latency_metric(out):
+    """단계별 지연에 기록 단계(LatencyRecord)도 들어간다: 기록 Lambda가 잰 ms → 응답 latency_ms.record → 접수 지표."""
+    h = system(model_of(GOOD))
+    _, body = post(h, WRONG)
+    assert isinstance(body["latency_ms"]["record"], (int, float)) and body["latency_ms"]["record"] >= 0
+    intake = [r for r in lines(out) if "_aws" in r and "Submissions" in r]
+    assert intake and all(isinstance(r["LatencyRecord"], (int, float)) for r in intake)
+    names = {m["Name"]: m.get("Unit") for m in intake[0]["_aws"]["CloudWatchMetrics"][0]["Metrics"]}
+    assert names["LatencyRecord"] == "Milliseconds"
+    # 재시도(같은 request_id)로 저장된 결과를 돌려줄 때도 ms가 있다
+    rec = R.make_handler({"Submissions": {}, "Progress": {}})
+    ev = {"request_id": "s-1", "player_id": "p", "problem_id": "x", "problem_version": "problems/v1", "bug_type": "t",
+          "code_hash": "h", "level": 1, "grade": {"status": "PASSED", "passed": 5, "total": 5}, "hint": {}}
+    assert "ms" in rec(ev) and rec(ev)["duplicate"] and "ms" in rec(ev)

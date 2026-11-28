@@ -138,7 +138,7 @@ components:
         stars: { type: integer }
         model_version: { type: string, nullable: true }
         problem_version: { type: string }
-        latency_ms: { type: object, properties: { grade: { type: number }, hint: { type: number, nullable: true }, total: { type: number } } }
+        latency_ms: { type: object, properties: { grade: { type: number }, hint: { type: number, nullable: true }, record: { type: number, nullable: true }, total: { type: number } } }
         error: { type: string, nullable: true, enum: [null, AI_UNAVAILABLE, HINT_QUOTA] }
     Error:
       type: object

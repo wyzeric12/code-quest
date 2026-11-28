@@ -105,3 +105,56 @@ def test_t02_repo_matches_git_remote():
     if not cfg.exists():
         pytest.skip("git 저장소가 아님")
     assert f"github.com/{REPO}" in cfg.read_text(encoding="utf-8")
+
+
+def test_w07_remote_attack_after_dev_smoke_gates_prod():
+    """plan 7장 "공격 시나리오 10종 CI 매 배포": dev 스모크 다음에 원격 공격 시험, 실패하면 prod로 가지 않는다."""
+    st = steps("deploy-dev")
+    names = [s.get("name", "") for s in st]
+    i_smoke = next(i for i, n in enumerate(names) if n.startswith("스모크"))
+    i_attack = next(i for i, n in enumerate(names) if n.startswith("원격 공격 시험"))
+    assert i_smoke < i_attack
+    attack = st[i_attack]
+    assert "python -m tests.attack_remote \"$GRADER\"" in attack["run"]
+    assert "continue-on-error" not in attack and "if" not in attack                 # 실패 = 작업 실패
+    assert "--check-network" not in attack["run"]           # 배포 역할에 ec2:Describe* 권한을 주지 않는다
+    assert 'echo "GRADER=$GRADER" >> "$GITHUB_ENV"' in st[i_smoke]["run"]
+    keep = st[i_attack + 1]
+    assert "upload-artifact" in keep.get("uses", "") and keep.get("if") == "always()"
+    assert JOBS["deploy-prod"]["needs"] == "deploy-dev"
+
+
+def test_w08_attack_coverage_doc_points_to_real_tests():
+    """docs/attack-coverage.md 표가 가리키는 시험이 실제로 있다 (10종 모두)."""
+    doc = (ROOT / "docs" / "attack-coverage.md").read_text(encoding="utf-8")
+    refs = re.findall(r"`(tests/[\w/]+\.py)::(test_\w+)`", doc)
+    assert refs
+    for path, name in refs:
+        assert re.search(rf"^def {name}\(", (ROOT / path).read_text(encoding="utf-8"), re.M), (path, name)
+    rows = [l for l in doc.splitlines() if re.match(r"^\| (\d+|LLM\d+) ", l)]
+    assert [l.split("|")[1].strip() for l in rows] == ["1", "2", "3", "4", "5", "6", "7", "LLM01", "LLM07", "LLM10"]
+
+
+def test_w09_prod_also_smoke_then_remote_attack():
+    """plan 7장 "공격 시나리오 10종 CI 매 배포": prod 배포 뒤에도 스모크 → 원격 공격 시험 (docs/plan-changes.md C22)."""
+    st = steps("deploy-prod")
+    names = [s.get("name", "") for s in st]
+    i_deploy = names.index("sam deploy")
+    i_smoke = next(i for i, n in enumerate(names) if n.startswith("스모크"))
+    i_attack = next(i for i, n in enumerate(names) if n.startswith("원격 공격 시험"))
+    assert i_deploy < i_smoke < i_attack
+    attack = st[i_attack]
+    assert "python -m tests.attack_remote \"$GRADER\"" in attack["run"] and "--check-network" not in attack["run"]
+    assert "continue-on-error" not in attack and "if" not in attack
+    assert 'echo "GRADER=$GRADER" >> "$GITHUB_ENV"' in st[i_smoke]["run"]
+    keep = st[i_attack + 1]
+    assert "upload-artifact" in keep.get("uses", "") and keep.get("if") == "always()"
+    assert keep["with"]["name"] != next(s for s in steps("deploy-dev") if "upload-artifact" in s.get("uses", ""))["with"]["name"]
+
+
+@pytest.mark.parametrize("job", ["deploy-dev", "deploy-prod"])
+def test_w10_deploy_passes_factory_and_label_parameters(job):
+    dep = next(s for s in steps(job) if s.get("name") == "sam deploy")
+    assert '"GenModelId=$GEN_MODEL_ID"' in dep["run"] and 'test -n "$GEN_MODEL_ID"' in dep["run"]
+    assert '"HintModelLabel=${HINT_MODEL_LABEL:-claude-haiku-4.5}"' in dep["run"]
+    assert dep["env"]["GEN_MODEL_ID"] == "${{ vars.GEN_MODEL_ID }}"

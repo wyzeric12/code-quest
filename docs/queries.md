@@ -66,7 +66,7 @@ fields @timestamp, @log, @message
 | `Submissions` | 접수 | 제출 수 (차원 [stage], [stage,status]) |
 | `Passed` | 접수 | 0/1 → 평균 = 통과율 |
 | `FastPath` | 접수 | 0/1 → 평균 = 지름길 비율 |
-| `LatencyTotal`·`LatencyGrade`·`LatencyHint` | 접수 | 단계별 지연(ms) |
+| `LatencyTotal`·`LatencyGrade`·`LatencyHint`·`LatencyRecord` | 접수 | 단계별 지연(ms). 기록은 기록 Lambda가 잰 값(`record.body.ms`) |
 | `Submissions` (status=`SANDBOX_TIMEOUT`) | 접수 | 시간 초과 수 |
 | `LeakBlocked_{이유}` | 힌트 | 누출 차단 수 (이유: FIXED_LINE, REFERENCE_OVERLAP, CHANGED_TOKEN, REMOVAL_INSTRUCTION, SYSTEM_PROMPT) |
 | `InputTokens`·`OutputTokens`·`Tokens` | 힌트 | 토큰 수 |

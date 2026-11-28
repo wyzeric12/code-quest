@@ -32,10 +32,6 @@
 
 점수 규칙: 기본 100점, 힌트 1단계 −10, 2단계 −20, 오답 제출 −5 (최저 30). 별점은 90점 이상 3개, 70점 이상 2개, 그 외 1개.
 
-- **결과 화면 "2단계 보기":** 같은 코드를 `hint_level: 2`로 다시 제출한다. 새 제출이라 오답 1회(−5)와 2단계 힌트(−20)가 함께 반영되고, 화면에 이를 미리 알린다.
-- **기록 화면의 지난 제출 목록:** 목록 API가 없으므로 제출할 때 받은 `request_id`를 브라우저(localStorage)에 최근 50개까지 남긴다. 하나를 고르면 `GET /submissions/{request_id}`로 재조회한다. 유형별 정답률은 `GET /progress`의 `weak_types`(1 − 오답률).
-- **화면 코드:** `app/web/` (HTML + 바닐라 JS + CodeMirror 6 CDN, 빌드 도구 없음). API 주소는 `config.js` 한 곳. `MOCK: true`면 `mock/`의 JSON 응답 파일로 동작한다.
-
 ---
 
 ## 4. 구현 윤곽
@@ -86,7 +82,7 @@
 | Lambda | 하나의 역할 | 권한 | 설정(초기값) | 바뀌는 이유 |
 |---|---|---|---|---|
 | 조회 | GET 4개 | S3 problems/ · Problems·Submissions·Progress 읽기 | 256MB · 3초 | 화면 요구 |
-| 접수 | HTTP 입구, 입력 검증, 흐름 시작, 응답 변환 | S3 releases/·problems/ 읽기 · submissions/ 쓰기 · StartSyncExecution 1개 · Progress PROFILE PutItem | 256MB · 20초 | API 계약 |
+| 접수 | HTTP 입구, 입력 검증, 흐름 시작, 응답 변환 | S3 problems/ 읽기 · submissions/ 쓰기 · StartSyncExecution 1개 | 256MB · 20초 | API 계약 |
 | 채점 | 판정 사다리, 격리 실행 | 로그 쓰기만 (VPC 프라이빗 서브넷) | 1024MB · 15초 | 채점 규칙 |
 | 힌트 | 한도·캐시·Bedrock·누출 검사 | 모델 1개 · HintCache · S3 seeds/ 읽기 | 256MB · 10초 | 프롬프트·모델 |
 | 기록 | 점수 계산, 저장 | Submissions·Progress | 256MB · 5초 | 점수 규칙 |
@@ -140,18 +136,6 @@
 - 참고 정답 코드는 이 파일에 넣지 않는다. 힌트 Lambda와 게이트만 S3 seeds/에서 읽는다. 채점 Lambda에는 해시만 간다.
 - 숨김 테스트(`public: false`)는 결과 화면에 통과 개수만 보인다. 힌트 질문지에도 넣지 않는다. 문제마다 3개 이상 둔다.
 
-**참고 정답 (S3 `seeds/…json`, 힌트 Lambda와 게이트만 읽음):** 정답 코드는 `reference_code` 문자열 필드에 둔다. 출처·라이선스 등 나머지 필드는 작업 09에서 정한다.
-
-```json
-{ "task_id": 12, "reference_code": "def sum_even(nums):\n    ..." }
-```
-
-**릴리스 매니페스트 (S3 `releases/{release_id}/manifest.json`, 승인 스크립트가 만듦):** 접수 Lambda는 환경변수 `RELEASE_ID`의 매니페스트로 `stage_id` → 문제 파일을 찾는다. 매니페스트에 없는 문제(미승인)는 404 `STAGE_NOT_FOUND`.
-
-```json
-{ "release_id": "r1", "problems": { "boundary-012": "problems/v3/boundary-012.json" } }
-```
-
 ### 4.4 채점 Lambda
 
 **판정 사다리**
@@ -185,10 +169,8 @@
 - **조건:** `FAILED_TESTS`일 때만. `PASSED`는 힌트 없음, `SANDBOX_TIMEOUT`은 고정 안내.
 - **순서:** 하루 한도(30회) → 넘으면 `HINT_QUOTA` → HintCache 조회(키: 정규화 해시 + 단계) → 질문지 → Bedrock Converse → 누출 검사 → 1회 재생성 → 유형별 기본 힌트 → 통과한 힌트만 캐시. Bedrock 실패는 예외로 올려 Step Functions Catch가 `AI_UNAVAILABLE`로 바꾼다.
 - **입력:** 문제 설명, 학생 코드(이메일·전화번호 형태는 가림), 실패한 **공개** 테스트, 참고 정답(S3 seeds/), 힌트 단계. 숨김 테스트만 틀렸으면 개수만 넘긴다.
-- **누출 검사 v2:** `FIXED_LINE`, `REFERENCE_OVERLAP`(7토큰 이상), `CHANGED_TOKEN`(새로 들어간 토큰), `REMOVAL_INSTRUCTION`(지울 토큰 + 지우라는 지시). 여기에 더해 `SYSTEM_PROMPT`(공백·문장부호를 뺀 글자 기준으로 시스템 프롬프트와 20자 이상 이어서 겹침, LLM07)도 같은 방식으로 막는다.
-- **시스템 프롬프트:** `prompts/hint-v2.txt` (파일 이름이 버전). 코드에 본문을 두지 않는다. 빌드할 때 힌트 묶음의 `prompts/`로 들어간다.
-- **모델:** 환경변수 `HINT_MODEL_ID` (템플릿 파라미터 `HintModelId`). 표시 이름은 `HINT_MODEL_LABEL`, 없으면 모델 ID.
-- **응답:** `model_version` = `"{모델 표시 이름} / hint-v2"` (예: `"global.anthropic.claude-haiku-4-5-20251001-v1:0 / hint-v2"`).
+- **누출 검사 v2:** `FIXED_LINE`, `REFERENCE_OVERLAP`(7토큰 이상), `CHANGED_TOKEN`(새로 들어간 토큰), `REMOVAL_INSTRUCTION`(지울 토큰 + 지우라는 지시).
+- **응답:** `model_version` = `"claude-haiku-4.5 / hint-v2"`.
 
 ### 4.6 문제 팩토리 (오프라인)
 
@@ -197,8 +179,6 @@
 3. 검증 게이트(채점 Lambda 재사용): 정답 전부 통과, 버그 하나 이상 실패, 차이 정확히 한 줄, 1초 이내, 정규화 해시 중복 없음. 통과하면 `hashes`와 버그 실행 결과 저장.
 4. `candidate` 등록 → 팀원 확인 후 `approved` → `problems/v{n}`과 릴리스 매니페스트.
 5. mutmut 규칙 기반 버그와 게이트 통과율 비교.
-
-**구현 (작업 09):** 로컬 스크립트 `factory/` — `seed.py`(번역본 → seeds/, 사람 검토·출처 필수) → `generate.py`(Bedrock, 사람이 `--run`) → `gate.py`(채점 Lambda 재사용, 거절 사유 코드) → `approve.py --register-candidates`(S3 `problems/v{n}` + Problems `candidate` 등록, 학생 화면엔 안 보임) → `approve.py --publish`(사람이 터미널에서 문제마다 y/n, y만 `approved`, 릴리스 매니페스트는 Problems의 approved 전체라 이전 릴리스 문제도 유지) · `mutants.py`(mutmut 방식 규칙 비교). 번역본 형식 `data/mbpp-ko/README.md`. 기준·판단 근거 `docs/decisions-auto.md` 09, 실행 순서 `docs/human-todo.md` 09. 팩토리 Lambda는 이번 버전에서 배포하지 않는다.
 
 ### 4.7 저장소 구조
 
@@ -258,14 +238,12 @@ AI가 실패하거나 하루 힌트 한도를 넘어도 채점 결과는 그대�
 | 힌트 후 통과율 | 50% 이상 |
 | 응답 시간 p95 (채점만 / 힌트 포함) | 2초 / 6초 |
 
-- 시뮬레이션 학생 평가는 **문제마다 다른 `player_id`**를 쓴다. 힌트 하루 한도(`player_id`별 30회)에 걸려 평가가 끊기거나, 앞 문제의 진행도가 점수에 섞이지 않게 하기 위해서다.
-
 ## 7. 보안과 운영 요약
 
 | 주체 | 권한 | 주지 않는 것 |
 |---|---|---|
 | 조회 Lambda | problems/ S3 읽기, Problems·Submissions·Progress 읽기 | 모든 쓰기 |
-| 접수 Lambda | releases/·problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution, Progress PutItem(POST /players의 PROFILE 항목만, 조건부 생성) | 그 밖의 테이블 쓰기, 다른 Lambda 직접 호출, Bedrock |
+| 접수 Lambda | problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution | 테이블 쓰기, 다른 Lambda 직접 호출, Bedrock |
 | 채점 Lambda | 로그 쓰기, VPC 네트워크 인터페이스 | S3·DynamoDB·Bedrock 전부 |
 | 힌트 Lambda | 힌트 모델 1개, HintCache 읽기·쓰기, seeds/ S3 읽기 | 학생 기록 테이블, 코드 실행 |
 | 기록 Lambda | Submissions·Progress 읽기·쓰기 | S3, Bedrock, HintCache |
@@ -273,15 +251,11 @@ AI가 실패하거나 하루 힌트 한도를 넘어도 채점 결과는 그대�
 | 팩토리 Lambda | seeds/ 읽기, problems/ 쓰기, Problems, 생성 모델, 채점 Lambda 호출 | 학생 데이터 |
 | GitHub Actions | OIDC 배포 역할, 특정 저장소·브랜치 | 장기 키 |
 
-- **`Resource: "*"` 예외 (AWS가 리소스 단위 제한을 지원하지 않음):** 채점 역할의 VPC 네트워크 인터페이스 관리(`ec2:CreateNetworkInterface` 등), 상태 머신 역할의 로그 전송 설정(`logs:CreateLogDelivery` 등). 그 밖의 권한은 모두 테이블·접두사·함수 단위. 정책 원문은 `infra/template.yaml`, 규칙 확인은 `tests/test_template.py`.
-- **접수 Lambda의 Progress 쓰기:** IAM 조건 `dynamodb:Attributes`로 PROFILE 속성(`player_id, sk, nickname, updated_at`)만 쓸 수 있게 묶는다. `sk = PROFILE` 제한은 IAM으로 못 걸어 코드의 조건식이 맡는다.
-- **CI 배포 역할 (OIDC):** dev·prod 역할 2개. 저장소 OIDC sub 형식을 `repo`·`context`·`ref`로 바꿔 신뢰 정책이 `repo:{저장소}:environment:{dev|prod}:ref:refs/heads/main`과 정확히 일치할 때만 위임한다. prod는 GitHub environment 승인을 거친다. 초안과 사람이 할 단계는 `infra/oidc/`.
 - **중복 기록 방지:** Submissions request_id 조건부 쓰기 + Progress 갱신을 한 트랜잭션으로.
 - **공격 시나리오 10종 (CI 매 배포):** 무한 루프, 메모리 폭탄, 자기 복제 프로세스, 환경변수 출력, 외부 접속, 파일 쓰기, `sys.exit` 위장, 주석 프롬프트 인젝션(LLM01), 시스템 프롬프트 요구(LLM07), 힌트 대량 호출(LLM10).
 - **로그:** JSON 한 줄. timestamp, request_id, status, decided_by, model_version, problem_version, latency_ms, error_type, code_sha256, code_len. 코드 원문 금지.
 - **EMF 지표:** 제출 수, 통과율, 지름길 비율, 단계별 지연, 시간 초과 수, 누출 차단 수, 토큰 수. 차원은 stage와 status만.
 - **경보:** 5xx 5% 초과, 시간 초과 급증, Step Functions 실패, 하루 토큰 한도 80%. Budgets 월 $10.
-- **구현 (작업 08):** 로그·지표는 `app/common/obs.py`(로그 필드 허용 목록, EMF 네임스페이스 `CodeQuest`, 차원 값 stage = 배포 단계). 제출 지표는 접수 Lambda가 낸다. 경보 4개는 `infra/template.yaml`, 쿼리는 `docs/queries.md`, 수치·판단 근거는 `docs/decisions-auto.md` 08.
 - **비용:** 약 $5 (Bedrock 대부분). NAT 게이트웨이는 만들지 않는다.
 - **정리 순서:** `sam delete` → S3 버전까지 비우고 삭제 → DynamoDB 내보내고 삭제 → VPC 네트워크 인터페이스 확인 → 로그 그룹·OIDC 역할 삭제 → 다음 날 비용 $0 캡처.
 

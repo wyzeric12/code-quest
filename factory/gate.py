@@ -34,10 +34,13 @@ def local_grade(event):
     return G.lambda_handler(event)
 
 
-def remote_grade(function_name, region="ap-northeast-2"):
-    """배포된 채점 Lambda (사람이 실행할 때만). 시험에서는 쓰지 않는다."""
-    import boto3
-    c = boto3.client("lambda", region_name=region)
+def remote_grade(function_name, region="ap-northeast-2", client=None):
+    """배포된 채점 Lambda. 사람이 --remote로 실행하거나, 팩토리 Lambda가 자기 역할로 부른다 (client를 넘김).
+    학생 코드·정답 코드의 실행은 언제나 채점 Lambda의 자식 프로세스에서만 일어난다."""
+    if client is None:
+        import boto3
+        client = boto3.client("lambda", region_name=region)
+    c = client
     return lambda e: json.loads(c.invoke(FunctionName=function_name, Payload=json.dumps(e).encode())["Payload"].read())
 
 
