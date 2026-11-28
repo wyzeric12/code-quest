@@ -33,7 +33,8 @@ RES = T["Resources"]
 
 # 함수 → (메모리, 시간 제한, 역할, 허용 Action). Action 목록은 작업 02 보고의 "실제 호출 API"
 FUNCTIONS = {
-    "QueryFunction": (256, 3, "QueryRole", {"dynamodb:GetItem", "dynamodb:Query", "s3:GetObject"}),
+    # 조회 메모리: plan 4.2 초기값 256 → 512 (plan 11장 메모리 조정, 사람 지시 2026-11-28, docs/plan-changes.md L01). 시간 3초는 유지
+    "QueryFunction": (512, 3, "QueryRole", {"dynamodb:GetItem", "dynamodb:Query", "s3:GetObject"}),
     "IntakeFunction": (256, 20, "IntakeRole", {"s3:GetObject", "s3:PutObject", "states:StartSyncExecution",
                                                "dynamodb:PutItem"}),
     "GraderFunction": (1024, 15, "GraderRole", set()),

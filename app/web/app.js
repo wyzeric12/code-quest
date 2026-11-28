@@ -65,7 +65,8 @@ function el(tag, attrs = {}, ...children) {
   return n;
 }
 const view = () => document.getElementById("app");
-function show(...nodes) { view().replaceChildren(...nodes); window.scrollTo(0, 0); }
+// replaceChildren은 null을 글자 "null"로 넣는다. el()처럼 null·false는 빼고 넣는다 (예: 추천이 없을 때의 알림 자리)
+function show(...nodes) { view().replaceChildren(...nodes.flat().filter((n) => n != null && n !== false)); window.scrollTo(0, 0); }
 function notice(text, kind = "error") { return el("p", { class: `notice ${kind}`, role: kind === "error" ? "alert" : "status" }, text); }
 function loading(text = "불러오는 중…") { show(el("p", { class: "muted" }, text)); }
 function table(head, rows) {

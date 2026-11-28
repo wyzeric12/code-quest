@@ -257,3 +257,18 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
   sam delete --stack-name cq-dev --region ap-northeast-2      # 웹 버킷(DeletionPolicy Delete)은 여기서 지워진다
   ```
   데이터 버킷(`BucketName`, `Retain`)은 원래 순서대로 버전까지 비우고 따로 지운다. prod도 같은 순서
+
+## 조회 Lambda 콜드 스타트 · 웹 "null" (2026-11-28)
+
+근거: `docs/decisions-auto.md` l-0~l-5, `docs/plan-changes.md` L01.
+
+- [ ] L-1. 배포 (매개변수는 웹 호스팅 때와 같음 — W-1). main push로 CI가 돌면 자동
+- [ ] L-2. 콜드 스타트 확인: 배포 직후 첫 요청이 콜드 스타트다
+  ```bash
+  API=$(aws cloudformation describe-stacks --stack-name cq-dev --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+  curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" "$API/stages?player_id=p-test"     # 200이어야 함 (502 아님)
+  ```
+  CloudWatch Logs `/aws/lambda/cq-dev-query`의 REPORT 줄에서 `Init Duration`(초기화, 3초 제한 밖)과 `Duration`(3000ms 미만)을 확인 → 캡처를 `docs/evidence/`에.
+  그래도 3초에 가까우면 팀이 정한다: 메모리 1024MB 또는 제한 시간 조정 (plan 11장)
+- [ ] L-3. 웹 화면 다시 올리기 (`null` 수정 반영): `scripts/publish_web.sh cq-dev` → 추천이 없는 새 닉네임으로 스테이지 화면에 "null"이 없는지
+- 비용: 조회 512MB는 요청당 단가 두 배지만 시연 규모에서 월 1센트 미만 차이

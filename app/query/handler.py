@@ -138,6 +138,11 @@ def build(ddb=None, s3=None):
 
 
 _handler = None
+# 콜드 스타트 대책 (plan 11장 "응답 시간 목표 초과 → 단계별 지연 측정 후 메모리 조정", docs/decisions-auto.md l-1):
+# boto3 import와 클라이언트 2개 생성을 첫 요청이 아니라 Lambda 초기화 단계(Init)에서 한다. Init 시간은 함수 제한 시간(3초)에
+# 들어가지 않는다. Lambda 밖(시험·로컬)에서는 AWS_LAMBDA_FUNCTION_NAME이 없어 import만으로 클라이언트를 만들지 않는다.
+if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    _handler = build()
 
 
 def lambda_handler(event, context=None):

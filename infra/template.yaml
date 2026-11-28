@@ -515,7 +515,9 @@ Resources:
       FunctionName: !Sub "${AWS::StackName}-query"
       Handler: app.query.handler.lambda_handler
       Role: !GetAtt QueryRole.Arn
-      MemorySize: 256
+      # plan 4.2 초기값 256MB · 3초. 콜드 스타트 첫 요청이 3초를 넘겨(502) plan 11장대로 메모리만 512MB로 올림.
+      # 제한 시간 3초는 그대로 (docs/plan-changes.md L01, docs/decisions-auto.md l-2)
+      MemorySize: 512
       Timeout: 3
       Environment:
         Variables:
