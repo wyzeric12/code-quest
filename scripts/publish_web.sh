@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # 웹 화면을 S3 웹사이트 버킷(WebBucket)에 올린다 (plan 4.1 "웹 화면: S3 정적 호스팅"). 사람이 저장소 맨 위 폴더(WSL)에서 실행한다.
 #
-#   scripts/publish_web.sh                         # 스택 cq-dev: 출력 ApiUrl·WebBucketName을 읽어 올림
+#   scripts/publish_web.sh                         # 스택 cq-dev: 출력 CloudFrontUrl(없으면 ApiUrl)·WebBucketName을 읽어 올림
 #   scripts/publish_web.sh cq-prod
 #   scripts/publish_web.sh cq-dev --dry-run        # 올리지 않음: 복사본 준비 + config.js 차이 + 실행할 명령만
 #   scripts/publish_web.sh --api https://….execute-api.ap-northeast-2.amazonaws.com/dev --bucket <웹 버킷> --dry-run
 #   (--keep DIR: 준비한 복사본을 DIR에 남긴다. 시험·확인용)
 #
-# 순서: app/web을 임시 폴더로 복사 → 복사본 config.js에만 API_BASE=ApiUrl, MOCK_DEFAULT=false
+# 순서: app/web을 임시 폴더로 복사 → 복사본 config.js에만 API_BASE=CloudFrontUrl(없으면 ApiUrl), MOCK_DEFAULT=false
 #       → aws s3 sync 복사본 s3://WebBucket --delete (mock/ 폴더는 그대로 올라가 ?mock=1도 된다)
 # 저장소의 app/web/config.js는 바꾸지 않는다 (모의 모드 그대로).
+# CloudFront가 있으면(보완 14) 올린 뒤 "열 주소"로 https 주소와 캐시 무효화 명령을 **출력만** 한다 (실행은 사람).
 # 부르는 AWS API: cloudformation:DescribeStacks(--api·--bucket을 다 주면 안 부름), s3 ListBucket·PutObject·DeleteObject(웹 버킷만).
 # --dry-run이면 AWS를 하나도 부르지 않는다 (--api·--bucket이 없으면 스택 출력 대신 자리표시를 쓴다).
 set -euo pipefail
@@ -41,8 +42,14 @@ output() {
   aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" \
     --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
 }
+CF=""
 if [[ -z "$API" ]]; then
-  if [[ $DRY -eq 1 ]]; then API="https://dryrun.execute-api.${REGION}.amazonaws.com/dev"; else API="$(output ApiUrl)"; fi
+  if [[ $DRY -eq 1 ]]; then
+    API="https://dryrun.execute-api.${REGION}.amazonaws.com/dev"
+  else
+    CF="$(output CloudFrontUrl)"
+    if [[ -n "$CF" && "$CF" != "None" ]]; then API="$CF"; else CF=""; API="$(output ApiUrl)"; fi
+  fi
 fi
 if [[ -z "$BUCKET" ]]; then
   if [[ $DRY -eq 1 ]]; then BUCKET="DRYRUN-web-bucket"; else BUCKET="$(output WebBucketName)"; fi
@@ -76,4 +83,9 @@ if [[ $DRY -eq 1 ]]; then
   exit 0
 fi
 "${CMD[@]}"
-echo "올림 완료. 주소: $(output WebsiteUrl)"
+echo "올림 완료. 옛 http 주소: $(output WebsiteUrl)"
+if [[ -n "$CF" ]]; then
+  echo "열 주소(https): $CF"
+  echo "CloudFront 캐시를 바로 비우려면 (사람이 실행, 비용: 월 1,000경로까지 무료):"
+  echo "  aws cloudfront create-invalidation --distribution-id $(output DistributionId) --paths \"/*\""
+fi

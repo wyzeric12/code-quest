@@ -48,3 +48,10 @@
 | 2026-12-06 | G16 채움 | 13번 값 반영: 평균 시간은 after-security jsonl server_ms(콘솔 조회 생략, 기록 50ms는 가정), 지표 26개·로그 크기·Bedrock 할당량·p95. 학생 월 $0.23, 1만 명 1시간 $18.7, 고정비 월 $8.2(지표 95%) | docs/cost-estimate.md |
 | 2026-12-06 | G13-8 | p95(서버 측, 콜드 포함): PASSED 351ms(목표 2초), FAILED_TESTS 3,338ms(목표 6초) — 달성. 힌트 포함은 모델 호출 3건뿐, 왕복 기준 ×20 첫 15건 콜드 2.6~4.2초. CLI로 실행(콘솔 문법 오류), n은 EMF 줄로 2배 → 절반으로 기록 | docs/evidence/metrics-v1.md |
 | 2026-12-06 | G13-10 | 커밋 승인(증거 문서 9개 + gate-log, 16번 파일 제외). push는 사람 | git log |
+| 2026-12-06 | G14 시작 | 진행 승인 + test_w01 변경 승인(웹 버킷 정책 문장 1개 → 공개 읽기 1 + CloudFront 1). G14-0 불필요(13번 측정·지금 모두 스로틀 50/100) | tests/test_web_hosting.py |
+| 2026-12-06 | G14-1 | 변경 미리 보기: Add 3(StageDetailCachePolicy, WebDistribution, WebOriginAccessControl), Modify 1(WebBucketPolicy, Replacement False). 예상과 같음 | sam deploy --no-execute-changeset |
+| 2026-12-06 | G14-2 | 2차 배포 UPDATE_COMPLETE, CloudFrontUrl 출력 확인 | sam deploy |
+| 2026-12-06 | G14-4 | 웹 게시 + 무효화 1회 후 after-cloudfront(13:46:44~13:47:29 UTC): detail 적중 100%, detail×20 p95 178→43ms, 429 0. list 적중 0%(대조군). 조회 Lambda 호출 수 전 1,204 → 후 604(13:46~13:48 UTC, −600 = 캐시 응답 상세 600건) | docs/evidence/cloudfront-before-after.md |
+| 2026-12-06 | G14-3 | 화면 전환 확인(사람): PC·휴대폰 https 자물쇠, 휴대폰 경고 없음, 전체 흐름 정상, CORS 오류 없음 | docs/evidence/cloudfront-before-after.md |
+| 2026-12-06 | G14-5 | 옛 http 주소(S3 웹사이트) 발표 후까지 유지, 발표 자료엔 https 주소만. 발표 뒤 끄기(템플릿 수정 → 재배포) | docs/next/14 |
+| 2026-12-06 | G14-6 | 스로틀 최종값 ① 10/20 선택. 미리 보기 ApiStage Modify 1(Replacement False) → 배포 UPDATE_COMPLETE, ThrottleRate 10·ThrottleBurst 20 확인 | sam deploy, describe-stacks |

@@ -118,7 +118,7 @@ Resources:
             ExpiredObjectDeleteMarker: true
 
   # 웹 화면 전용 버킷 (plan 4.1 "웹 화면: S3 정적 호스팅", 4.2 "[웹 화면 S3] --HTTPS--> [API Gateway]").
-  # S3 웹사이트 엔드포인트를 쓴다 (CloudFront 없음, 사람 결정). 공개는 이 버킷의 객체 읽기(s3:GetObject)뿐이고,
+  # S3 웹사이트 엔드포인트(옛 http 주소)와 CloudFront(https, 보완 14 — 아래 WebDistribution)가 같은 파일을 낸다. 공개는 이 버킷의 객체 읽기(s3:GetObject)뿐이고,
   # 데이터 버킷(Bucket: 문제·씨앗·릴리스·제출 코드)은 공개 차단 그대로다.
   # 웹사이트 엔드포인트는 HTTP만 지원해서 데이터 버킷 같은 "TLS 아니면 거부" 정책을 걸지 않는다 (걸면 화면이 안 열림).
   # 화면에서 API로 가는 요청은 그대로 HTTPS다. 내용은 scripts/publish_web.sh로 올리며, 지울 때는 먼저 비운다 (docs/human-todo.md).
@@ -148,11 +148,121 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Sid: PublicReadWebFiles
+          - Sid: PublicReadWebFiles   # 옛 http 주소(웹사이트 엔드포인트)용. 끌지 말지는 G14-5에서 사람이 정한다
             Effect: Allow
             Principal: "*"
             Action: s3:GetObject
             Resource: !Sub "${WebBucket.Arn}/*"
+          - Sid: CloudFrontReadWebFiles   # https 주소(CloudFront, OAC)용. 이 배포 하나만 읽을 수 있다 (보완 14)
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub "${WebBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                "AWS:SourceArn": !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${WebDistribution}"
+
+  # ------------------------------------------------------------------ CloudFront (보완 14, plan-changes C31)
+  # https 주소 하나로 웹 화면과 API를 같이 낸다(같은 출처라 CORS가 필요 없음). 문제 상세(GET /stages/{id})만 300초 캐시.
+  # 옛 http 주소(S3 웹사이트 엔드포인트 + 공개 읽기)와 CORS 설정은 전환 검증 전까지 그대로 둔다.
+  # 관리형 정책 ID(AWS가 정한 고정값): CachingDisabled 4135ea2d-…, CachingOptimized 658327ea-…, AllViewerExceptHostHeader b689b0a8-…
+  WebOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-web-oac"
+        Description: CloudFront가 웹 버킷(REST 엔드포인트)을 서명된 요청으로 읽는다
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  StageDetailCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub "${AWS::StackName}-stage-detail-300s"
+        Comment: 문제 상세 300초 캐시. 쿼리 문자열·헤더·쿠키를 키에 넣지 않는다(상세는 player_id와 무관)
+        MinTTL: 0
+        DefaultTTL: 300
+        MaxTTL: 300
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          CookiesConfig: { CookieBehavior: none }
+          HeadersConfig: { HeaderBehavior: none }
+          QueryStringsConfig: { QueryStringBehavior: none }
+
+  WebDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "${AWS::StackName} web + api (https)"
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_200          # 한국 포함 아시아 엣지
+        HttpVersion: http2
+        IPV6Enabled: true
+        ViewerCertificate: { CloudFrontDefaultCertificate: true }
+        Origins:
+          - Id: web
+            DomainName: !GetAtt WebBucket.RegionalDomainName     # REST 엔드포인트(웹사이트 엔드포인트 아님)
+            OriginAccessControlId: !GetAtt WebOriginAccessControl.Id
+            S3OriginConfig: { OriginAccessIdentity: "" }
+          - Id: api
+            DomainName: !Sub "${Api}.execute-api.${AWS::Region}.amazonaws.com"
+            OriginPath: !Sub "/${Stage}"
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        DefaultCacheBehavior:
+          TargetOriginId: web
+          ViewerProtocolPolicy: redirect-to-https
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # 관리형 CachingOptimized
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+        CacheBehaviors:
+          # 순서 = 우선순위. 문제 상세만 캐시
+          - PathPattern: /stages/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: !Ref StageDetailCachePolicy
+            AllowedMethods: [GET, HEAD]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+          # 목록은 캐시하지 않는다: 응답에 player_id별 별점·추천이 섞여 있어 다른 사람에게 보이면 안 됨
+          - PathPattern: /stages
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad        # 관리형 CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # 관리형 AllViewerExceptHostHeader
+            AllowedMethods: [GET, HEAD, OPTIONS]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+          - PathPattern: /players
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+          - PathPattern: /submissions*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
+          - PathPattern: /progress/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
 
   BucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -900,6 +1010,12 @@ Outputs:
   WebBucketName:
     Description: 웹 화면 버킷 (scripts/publish_web.sh가 올린다)
     Value: !Ref WebBucket
+  CloudFrontUrl:
+    Description: 웹 화면 + API https 주소 (CloudFront, 보완 14). 웹의 API_BASE도 이 주소(같은 출처)
+    Value: !Sub "https://${WebDistribution.DomainName}"
+  DistributionId:
+    Description: CloudFront 배포 id (캐시 무효화 aws cloudfront create-invalidation에 쓴다)
+    Value: !Ref WebDistribution
   FactoryFunctionName:
     Description: 팩토리 함수 이름 (python -m factory.generate --via-lambda 에 넘긴다)
     Value: !Ref FactoryFunction

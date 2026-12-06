@@ -80,7 +80,16 @@ def summarize(records, elapsed):
             "other": len(records) - len(ok) - n429 - n5xx,
             "p50": percentile(ok, 50), "p95": percentile(ok, 95), "max": max(ok) if ok else None,
             "rps": round(len(ok) / elapsed, 2) if elapsed > 0 else None, "elapsed_s": round(elapsed, 1),
-            "statuses": statuses, "hint_ms": _hint_ms(records)}
+            "statuses": statuses, "hint_ms": _hint_ms(records), "cache_hit": cache_hit_rate(records)}
+
+
+def cache_hit_rate(records):
+    """CloudFront x-cache 헤더(Hit/RefreshHit/Miss from cloudfront)로 잰 캐시 적중률(%). 헤더가 하나도 없으면 None (API 직접 호출)."""
+    v = [r.get("x_cache") for r in records if r.get("x_cache")]
+    if not v:
+        return None
+    hits = sum(x.split()[0] in ("Hit", "RefreshHit") for x in v)
+    return round(100 * hits / len(v), 1)
 
 
 def _hint_ms(records):
@@ -303,13 +312,16 @@ def render(label, results, meta):
          f"- 준비 요청: 최대 {meta['setup']}건 (플레이어 {N_PLAYERS}, 목록 1, 상세 {N_DETAIL}, 힌트 문제 상세 0~1)"]
     if meta["mode"] == "건식":
         L.append("- **건식: 로컬 핸들러 흐름 확인용, 측정 결과 아님**")
-    L += ["", "| 시나리오 | 동시성 | 요청 | 2xx | 429 | 5xx | 기타 | p50 ms | p95 ms | 최대 ms | 2xx/초 | 응답 상태 |",
-          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    # 캐시 적중률은 맨 끝 열 (CloudFront 경유일 때만 값, 14번). 앞 열 순서는 기존 회차와 같게
+    L += ["", "| 시나리오 | 동시성 | 요청 | 2xx | 429 | 5xx | 기타 | p50 ms | p95 ms | 최대 ms | 2xx/초 | 응답 상태 | 캐시 적중률 |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for scenario, c, s in results:
         st = ", ".join(f"{k} {v}" for k, v in sorted(s["statuses"].items(), key=lambda kv: -kv[1]))
         L.append(f"| {scenario} | {c} | {s['requests']} | {s['ok']} | {s['429']} | {s['5xx']} | {s['other']} | "
-                 f"{_fmt(s['p50'])} | {_fmt(s['p95'])} | {_fmt(s['max'])} | {_fmt(s['rps'])} | {st} |")
-    L += ["", "지연(p50·p95·최대)은 2xx 응답만, 클라이언트(이 컴퓨터)에서 잰 왕복 시간. 2xx/초 = 2xx 수 ÷ 칸 실행 시간."]
+                 f"{_fmt(s['p50'])} | {_fmt(s['p95'])} | {_fmt(s['max'])} | {_fmt(s['rps'])} | {st} | "
+                 f"{'-' if s.get('cache_hit') is None else str(s['cache_hit']) + '%'} |")
+    L += ["", "지연(p50·p95·최대)은 2xx 응답만, 클라이언트(이 컴퓨터)에서 잰 왕복 시간. 2xx/초 = 2xx 수 ÷ 칸 실행 시간. "
+          "캐시 적중률 = 응답 헤더 x-cache가 Hit/RefreshHit인 비율(CloudFront 경유일 때만, 아니면 -)."]
     for scenario, c, s in results:
         h = s.get("hint_ms")
         if scenario == "submit-hint" and h:

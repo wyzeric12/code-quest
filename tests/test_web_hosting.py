@@ -33,7 +33,8 @@ def test_w01_web_bucket_is_website_with_get_object_only_public():
     pol = RES["WebBucketPolicy"]["Properties"]
     assert pol["Bucket"] == {"Ref": "WebBucket"}
     sts = pol["PolicyDocument"]["Statement"]
-    assert len(sts) == 1
+    # 보완 14(G14 시작 승인 2026-12-06): 공개 읽기 1 + CloudFront(OAC) 읽기 1. 공개 읽기는 여전히 이 한 문장뿐
+    assert [x["Sid"] for x in sts] == ["PublicReadWebFiles", "CloudFrontReadWebFiles"]
     st = sts[0]
     assert st["Effect"] == "Allow" and st["Principal"] == "*"
     assert _list(st["Action"]) == ["s3:GetObject"]                                      # 읽기 하나만

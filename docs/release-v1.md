@@ -141,6 +141,11 @@ curl -s "$API/stages" | python -m json.tool                  # stages 5개 (숨�
 - **문제를 고쳐 다시 게시할 때는 릴리스 이름을 올린다** (`--release r2` + `sam deploy --parameter-overrides … ReleaseId=r2`).
   접수 Lambda는 살아 있는 동안 매니페스트를 기억하므로, 같은 `r1`을 덮어쓰면 한동안 옛 매니페스트를 쓴다.
 - `build/`는 커밋하지 않는다 (`.gitignore`). 4단계 E2E가 정답 코드를 `build/seeds`에서 찾으므로 지우지 않는다.
+- **게시가 끝나면 CloudFront 문제 상세 캐시를 비운다** (보완 14: `GET /stages/{id}`를 300초 캐시. 안 비우면 새 문제가 최대 5분 늦게 보인다).
+  `DistributionId`는 스택 출력 (`aws cloudformation describe-stacks … OutputKey=='DistributionId'`)
+  ```bash
+  aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/stages/*"
+  ```
 
 ---
 

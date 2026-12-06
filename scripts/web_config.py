@@ -1,6 +1,7 @@
 """웹 화면(app/web/config.js)을 실제 API와 모의 모드 사이에서 바꾼다 (docs/release-v1.md 3단계).
 
   python scripts/web_config.py --stack cq-dev       # 배포 출력 ApiUrl을 읽어 API_BASE에 넣고 실제 API 모드로
+  python scripts/web_config.py --stack cq-dev --cloudfront   # 출력 CloudFrontUrl(https, 화면과 같은 출처)을 API_BASE로 (보완 14)
   python scripts/web_config.py --url https://….execute-api.ap-northeast-2.amazonaws.com/dev
   python scripts/web_config.py --mock               # 모의 모드로 되돌림 (API_BASE는 그대로)
   python scripts/web_config.py --show               # 지금 설정 보기
@@ -15,15 +16,16 @@ import re
 import sys
 
 CONFIG = pathlib.Path(__file__).resolve().parent.parent / "app" / "web" / "config.js"
-URL_RE = re.compile(r"^https://[a-z0-9]+\.execute-api\.ap-northeast-2\.amazonaws\.com/(dev|prod)$")
+URL_RE = re.compile(r"^https://([a-z0-9]+\.execute-api\.ap-northeast-2\.amazonaws\.com/(dev|prod)"
+                    r"|[a-z0-9]+\.cloudfront\.net)$")   # CloudFront는 원본 경로(/dev)를 배포가 붙인다
 BASE_LINE = re.compile(r'(API_BASE:\s*")[^"]*(")')
 MOCK_LINE = re.compile(r"(const MOCK_DEFAULT = )(true|false)(;)")
 
 
-def api_url_from_stack(stack, region="ap-northeast-2"):
+def api_url_from_stack(stack, region="ap-northeast-2", key="ApiUrl"):
     import boto3
     outs = boto3.client("cloudformation", region_name=region).describe_stacks(StackName=stack)["Stacks"][0]["Outputs"]
-    return next(o["OutputValue"] for o in outs if o["OutputKey"] == "ApiUrl")
+    return next(o["OutputValue"] for o in outs if o["OutputKey"] == key)
 
 
 def rewrite(text, url=None, mock=None):
@@ -52,6 +54,7 @@ def main(argv=None, path=CONFIG):
     g.add_argument("--mock", action="store_true", help="모의 모드로 되돌림")
     g.add_argument("--show", action="store_true")
     ap.add_argument("--file", help="바꿀 config.js (기본: 저장소의 app/web/config.js)")
+    ap.add_argument("--cloudfront", action="store_true", help="--stack과 함께: ApiUrl 대신 CloudFrontUrl을 쓴다")
     a = ap.parse_args(argv)
     path = pathlib.Path(a.file or path)
     text = path.read_text(encoding="utf-8")
@@ -61,7 +64,9 @@ def main(argv=None, path=CONFIG):
     if a.mock:
         text = rewrite(text, mock=True)
     else:
-        url = (a.url or api_url_from_stack(a.stack)).rstrip("/")
+        if a.cloudfront and not a.stack:
+            ap.error("--cloudfront는 --stack과 함께 씁니다")
+        url = (a.url or api_url_from_stack(a.stack, key="CloudFrontUrl" if a.cloudfront else "ApiUrl")).rstrip("/")
         if not URL_RE.match(url):
             print(f"API 주소 형식이 아닙니다: {url}")
             return 2
