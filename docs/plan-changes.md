@@ -24,6 +24,7 @@
 | C24 | EMF 차원 `stage`의 값을 문제(스테이지)가 아니라 배포 단계(dev/prod)로 | 7장 "차원은 stage와 status만" (이 서비스에서 stage는 문제를 뜻함: `stage_id`, `GET /stages`) | 남음 |
 | C25 | 접수 Lambda가 Progress PROFILE을 읽는다(GetItem, 키 속성만) — player_id 존재 확인 | 7장 접수 Lambda 권한 "problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution" | 남음 (2026-12-06 사람 승인 G11-2, 팀 반영 대기) |
 | C27 | 힌트 캐시 키에 문제 id·프롬프트 버전 추가, 서비스 전체 하루 상한 추가(개인 한도 다음에 확인) | 4.5 "순서: 하루 한도(30회) → … HintCache 조회(키: 정규화 해시 + 단계)" | 남음 (2026-12-06 사람 승인 G11-2·G11-3, 팀 반영 대기) |
+| C29 | 힌트 Lambda가 SSM 파라미터 1개(`/{스택}/hint-mode`, AI 끄기 스위치)를 읽는다 | 7장 힌트 Lambda 권한 "힌트 모델 1개, HintCache 읽기·쓰기, seeds/ S3 읽기" | 남음 (2026-12-06 작업 12 진행 승인, 팀 반영 대기) |
 
 ## 항목
 
@@ -292,15 +293,34 @@
 | 이유 | 11/30 점검 A1: 제너레이터 프레임(`gi_frame.f_back.f_locals`)·`string.Formatter().get_field("0.__self__.open")`가 정적 검사를 지나 실행기의 숨김 테스트 입력과 부모 `/proc/<pid>/environ`(Lambda 임시 자격 증명)에 닿음. 응답 `ms.run_public`·`ms.run_hidden`, `runner_version` grader-v3. 로컬 채점 지연 p50 약 26 → 50ms (`docs/evidence/a1-a3.md`) |
 | 성격 | 구현 설명 (격리 방식은 원본 문장 그대로, 실행 횟수만 늘림) |
 
+### C29. 7장 권한·4.5 힌트 — AI 끄기 스위치 (작업 12) ⚠
+
+| | |
+|---|---|
+| 원본 | 7장 표 "힌트 Lambda \| 힌트 모델 1개, HintCache 읽기·쓰기, seeds/ S3 읽기 \| …", 4.5 힌트 순서(한도 → 캐시 → Bedrock) |
+| 바뀐 문장(제안) | 힌트 Lambda 권한에 "SSM 파라미터 `/{스택}/hint-mode` 1개 `ssm:GetParameter`" 추가. 4.5 순서 맨 앞에 "모드 확인(30초 캐시): `fallback`이면 Bedrock 없이 유형별 기본 힌트 + `AI_PAUSED`, `off`면 힌트 없음 + `HINT_DISABLED`, 둘 다 한도 차감 없음. 읽기 실패는 직전 값, 처음부터 실패면 `ai`" |
+| 이유 | "요금 폭탄이 나면?"에 배포 없이 명령 한 줄로 Bedrock 호출을 멈추는 답. 템플릿 `HintModeParameter`·`HintRole` Sid `ReadHintMode`, 코드 `app/hint/adapters.py` `ssm_hint_mode`, 시험 `tests/test_s12_safety_switches.py`, `test_t03` 기대값에 `ssm:GetParameter` 추가(G12 시작 승인). 로그는 새 필드 없이 `status`(fallback/none)·`error_type`(AI_PAUSED/HINT_DISABLED)으로 구분(7장 로그 필드 10개 유지, G12 결정) |
+| 성격 | **⚠ 지침과 다른 결정** (권한 추가). 응답 오류 코드 2개는 명세 공백 채움(`docs/specs/openapi.yaml`, G12-2) |
+
+### C30. 7장 경보·4장 데이터·스로틀 — 알림 대상, PITR, 파라미터 (작업 12)
+
+| | |
+|---|---|
+| 원본 | 7장 "경보: 5xx 5% 초과, 시간 초과 급증, Step Functions 실패, 하루 토큰 한도 80%"(알림 대상 없음), 테이블 백업 언급 없음, 스로틀 5/10 |
+| 바뀐 문장(제안) | 경보 4개 → SNS 토픽 `{스택}-alarms`(CloudWatch 경보만 게시) → `AlarmEmail` 파라미터가 있을 때 이메일 구독. DynamoDB 4개 PITR. 스로틀(`ThrottleRate`/`ThrottleBurst`)·힌트 예약 동시성(`HintReservedConcurrency`, 0 = 설정 안 함)을 파라미터로 받되 기본값은 지금 운영값 그대로 |
+| 이유 | "장애를 어떻게 알아요?"(경보 → 메일), "데이터가 지워지면?"(PITR 35일). 측정용 상향은 배포 명령의 `--parameter-overrides`로만. 예약 동시성 5(G12-1)·알림 이메일(G12-3)은 13번 배포 명령에서 넘긴다 |
+| 성격 | 명세 공백 채움 (원본 값·동작은 그대로) |
+
 ## 합계
 
-항목 29개 (C00 파일 권한 1 + 내용 28). 성격별(항목 하나가 둘 이상일 수 있음):
+항목 31개 (C00 파일 권한 1 + 내용 30). 성격별(항목 하나가 둘 이상일 수 있음):
 구현 설명 15 (C00·C03·C08·C09·C10·C12·C13·C14·C16·C17·C20·C22·C23·C24·C28),
-명세 공백 채움 13 (C01·C02·C05·C06·C07·C10·C15·C16·C19·C21·C24·C26·C27),
-**⚠ 지침과 다른 결정 8항목** (C04·C11·C13·C18·C22·C24·C25·C27. C04·C18은 같은 결정이라 결정으로는 7개: 접수 권한, model_version, 팩토리 Lambda 미배포, 공격 시나리오 CI 분담, EMF stage 차원 값, 접수 Progress 읽기, 힌트 캐시 키·한도 순서).
+명세 공백 채움 15 (C01·C02·C05·C06·C07·C10·C15·C16·C19·C21·C24·C26·C27·C29·C30),
+**⚠ 지침과 다른 결정 9항목** (C04·C11·C13·C18·C22·C24·C25·C27·C29. C04·C18은 같은 결정이라 결정으로는 8개: 접수 권한, model_version, 팩토리 Lambda 미배포, 공격 시나리오 CI 분담, EMF stage 차원 값, 접수 Progress 읽기, 힌트 캐시 키·한도 순서, 힌트 SSM 스위치 권한).
 
 2026-11-28 이후 남은 지침과 다른 결정: **C04·C18(접수 권한), C22의 LLM 부분, C24(EMF stage 값)** — 결정 기준 3개.
 2026-12-06 추가(작업 11, 사람 승인): **C25(접수 Progress 읽기), C27(힌트 캐시 키·한도 순서)** — 팀이 plan.md 반영 여부를 정한다(제안 P5).
+2026-12-06 추가(작업 12, 사람 승인): **C29(힌트 SSM 스위치 권한)** — 제안 P5와 같이 팀이 정한다.
 
 ## plan.md 밖의 변경과 지침의 관계 (2026-11-28 이후)
 

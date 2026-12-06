@@ -104,3 +104,30 @@ def bedrock_model(br):
             raise AIUnavailable(type(e).__name__) from e
         return r["output"]["message"]["content"][0]["text"], r.get("usage", {})
     return call
+
+
+HINT_MODES = ("ai", "fallback", "off")
+HINT_MODE_TTL = 30          # 초. 스위치를 바꾸면 늦어도 이만큼 뒤에 모든 실행 환경에 반영된다
+
+
+def ssm_hint_mode(ssm, name, ttl=HINT_MODE_TTL, now=time.monotonic, on_error=None):
+    """AI 끄기 스위치(SSM 파라미터) 읽기. ttl초 동안 메모리에 둔다 (요청마다 SSM을 부르지 않게).
+    읽기 실패나 허용값 밖이면 직전 값, 처음부터 실패면 "ai" (가용성 우선). 실패도 ttl초 동안 다시 읽지 않는다.
+    on_error(이유)는 실패할 때마다 한 번 불린다(로그 한 줄용)."""
+    state = {"mode": None, "at": None}
+
+    def read():
+        t = now()
+        if state["at"] is not None and t - state["at"] < ttl:
+            return state["mode"] or "ai"
+        state["at"] = t
+        try:
+            v = ssm.get_parameter(Name=name)["Parameter"]["Value"].strip()
+            if v not in HINT_MODES:
+                raise ValueError("허용값 밖")
+            state["mode"] = v
+        except Exception as e:  # noqa: BLE001
+            if on_error:
+                on_error(type(e).__name__)
+        return state["mode"] or "ai"
+    return read

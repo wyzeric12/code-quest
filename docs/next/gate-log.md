@@ -23,3 +23,10 @@
 | 2026-12-06 | G11-4 | 승인: tests/test_template.py FUNCTIONS의 IntakeFunction에 dynamodb:GetItem 추가(G11-2 권한 반영, 다른 기대값 그대로). HINT# 키를 확인하는 기존 시험은 없어 캐시 키 쪽 기대값 변경 없음 | tests/test_template.py |
 | 2026-12-06 | G11 결정 | 힌트 한도 순서: 지시서(전체→개인)와 달리 개인 30회 → 전체 상한 (player_id 하나로 전체 상한을 소진하는 것을 막음). plan-changes에 기록 | app/hint/handler.py |
 | 2026-12-06 | G11 추가 | 작업 중 발견: 정적 검사 우회 시 숨김 묶음이 /tmp에 남긴 파일(이름 포함)을 다음 요청의 공개 묶음이 읽음(로컬 재현). 결정: 자식마다 /tmp 새 항목 지우기(Lambda에서만) + 자식 프로세스 그룹 종료 | app/grader/handler.py, docs/evidence/a1-a3.md |
+| 2026-12-06 | G11-5 | 커밋 승인(파일 21개, c5dc71a). push는 사람. 이 커밋만으로는 배포 안 됨(배포는 13번) | git log |
+| 2026-12-06 | G12 시작 | 진행 승인 + 기존 시험 변경 승인: test_t03 HintFunction 허용 Action에 ssm:GetParameter 추가, test_t09 스로틀을 파라미터 기본값(5/10)으로 풀어 비교(기대값 그대로) | tests/test_template.py |
+| 2026-12-06 | G12-1 | 힌트 Lambda 예약 동시성 5 (unreserved 400). 템플릿 기본값은 0 유지, 13번 배포 명령에서 HintReservedConcurrency=5로 넘김 | infra/template.yaml |
+| 2026-12-06 | G12 결정 | 로그 필드 hint_mode 추가 안 함(plan 7장 10개 허용 목록 유지). 모드는 status(fallback/none)·error_type(AI_PAUSED/HINT_DISABLED)으로 구분 | app/common/obs.py |
+| 2026-12-06 | G12-3 | 알림 이메일은 13번 배포 명령의 --parameter-overrides AlarmEmail=…로 직접 넣음 (파일에 적지 않음) | docs/next/13 |
+| 2026-12-06 | G12-2 | 승인: openapi SubmissionResult.error에 AI_PAUSED·HINT_DISABLED 추가(200 + 채점 결과 그대로, 한도 차감 없음), 웹 안내 문구 2개. 시험 351 통과, sam validate --lint 통과 | docs/specs/openapi.yaml, app/web/app.js |
+| 2026-12-06 | G12-4 | 커밋 승인(파일 11개). push는 사람. 이 커밋만으로는 배포 안 됨(배포는 13번) | git log |

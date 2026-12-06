@@ -39,8 +39,9 @@ FUNCTIONS = {
     "IntakeFunction": (256, 20, "IntakeRole", {"s3:GetObject", "s3:PutObject", "states:StartSyncExecution",
                                                "dynamodb:PutItem", "dynamodb:GetItem"}),
     "GraderFunction": (1024, 15, "GraderRole", set()),
+    # ssm:GetParameter: AI 끄기 스위치 파라미터 하나 읽기 (보완 12, G12 시작 승인 2026-12-06)
     "HintFunction": (256, 10, "HintRole", {"dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem",
-                                           "s3:GetObject", "bedrock:InvokeModel"}),
+                                           "s3:GetObject", "bedrock:InvokeModel", "ssm:GetParameter"}),
     "RecordFunction": (256, 5, "RecordRole", {"dynamodb:GetItem", "dynamodb:PutItem"}),
 }
 # AWS가 리소스 단위 제한을 지원하지 않아 Resource "*"를 허용하는 문장 (이유는 템플릿 주석)
@@ -48,6 +49,13 @@ STAR_RESOURCE_OK = {"VpcNetworkInterfaces", "LogDelivery"}
 LOG_ACTIONS = {"logs:CreateLogStream", "logs:PutLogEvents"}
 VPC_ACTIONS = {"ec2:CreateNetworkInterface", "ec2:DescribeNetworkInterfaces", "ec2:DescribeSubnets",
                "ec2:DeleteNetworkInterface", "ec2:AssignPrivateIpAddresses", "ec2:UnassignPrivateIpAddresses"}
+
+
+def _resolve(v):
+    """{"Ref": 파라미터} 이면 그 파라미터의 기본값, 아니면 그대로."""
+    if isinstance(v, dict) and set(v) == {"Ref"} and v["Ref"] in T["Parameters"]:
+        return T["Parameters"][v["Ref"]]["Default"]
+    return v
 
 
 def _list(v):
@@ -156,7 +164,8 @@ def test_t09_api_routes_and_throttling():
     assert routes == {("GET", "/stages"), ("GET", "/stages/{id}"), ("GET", "/submissions/{request_id}"),
                       ("GET", "/progress/{player_id}"), ("POST", "/submissions"), ("POST", "/players")}
     ms = RES["Api"]["Properties"]["MethodSettings"][0]
-    assert (ms["ThrottlingRateLimit"], ms["ThrottlingBurstLimit"]) == (5, 10)
+    # 보완 12: 값은 파라미터(ThrottleRate/ThrottleBurst)로 받는다. 기본값이 지금 운영값 5/10 그대로인지 본다
+    assert (_resolve(ms["ThrottlingRateLimit"]), _resolve(ms["ThrottlingBurstLimit"])) == (5, 10)
     for fn in ("GraderFunction", "HintFunction", "RecordFunction"):
         assert "Events" not in RES[fn]["Properties"], fn       # HTTP로 직접 부를 수 없음
 

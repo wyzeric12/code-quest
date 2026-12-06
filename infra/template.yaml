@@ -47,6 +47,35 @@ Parameters:
     Description: >-
       힌트 Bedrock 하루 토큰 한도(입력+출력, 서비스 전체). 경보는 지난 24시간 합이 이 값의 80%를 넘으면 울린다.
       기본값 근거는 docs/decisions-auto.md (월 예산 $10).
+  # ---- 보완 12: 안전장치 파라미터. 기본값은 지금 운영값 그대로, 측정용으로 올릴 때는 배포 명령의 --parameter-overrides로만
+  AlarmEmail:
+    Type: String
+    Default: ""
+    Description: >-
+      경보 알림을 받을 이메일. 비어 있으면 구독을 만들지 않는다. 저장소에 적지 않고 배포 명령으로만 넘긴다 (G12-3).
+      배포 후 AWS가 보내는 Subscription Confirmation 메일의 링크를 눌러야 알림이 온다.
+    AllowedPattern: "^$|^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+  ThrottleRate:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    Description: API 전체 초당 요청 한도(스로틀 rate). 지금 운영값 5
+  ThrottleBurst:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: API 순간 요청 한도(스로틀 burst). 지금 운영값 10
+  HintReservedConcurrency:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: >-
+      힌트 Lambda 예약 동시성. 0이면 설정하지 않는다. 5로 두면 Bedrock 동시 호출이 5를 넘지 않고, 넘치는 요청은
+      상태 머신 Catch로 AI_UNAVAILABLE(기본 안내)이 된다. 계정의 예약하지 않은 동시성이 100 이상 남아야 한다 (G12-1).
+
+Conditions:
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
+  HasHintReservedConcurrency: !Not [!Equals [!Ref HintReservedConcurrency, "0"]]
 
 Globals:
   Function:
@@ -144,6 +173,7 @@ Resources:
     Properties:
       TableName: !Sub "${AWS::StackName}-Problems"
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }   # 지난 35일 중 원하는 시점으로 복구 (보완 12)
       AttributeDefinitions:
         - { AttributeName: problem_id, AttributeType: S }
         - { AttributeName: status, AttributeType: S }
@@ -160,6 +190,7 @@ Resources:
     Properties:
       TableName: !Sub "${AWS::StackName}-Submissions"
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }   # 지난 35일 중 원하는 시점으로 복구 (보완 12)
       AttributeDefinitions:
         - { AttributeName: request_id, AttributeType: S }
         - { AttributeName: player_id, AttributeType: S }
@@ -177,6 +208,7 @@ Resources:
     Properties:
       TableName: !Sub "${AWS::StackName}-Progress"
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }   # 지난 35일 중 원하는 시점으로 복구 (보완 12)
       AttributeDefinitions:
         - { AttributeName: player_id, AttributeType: S }
         - { AttributeName: sk, AttributeType: S }
@@ -189,6 +221,7 @@ Resources:
     Properties:
       TableName: !Sub "${AWS::StackName}-HintCache"
       BillingMode: PAY_PER_REQUEST
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }   # 지난 35일 중 원하는 시점으로 복구 (보완 12)
       AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }]
       KeySchema: [{ AttributeName: pk, KeyType: HASH }]
       TimeToLiveSpecification: { AttributeName: expires_at, Enabled: true }
@@ -396,6 +429,10 @@ Resources:
                 Effect: Allow
                 Action: s3:GetObject
                 Resource: !Sub "${Bucket.Arn}/seeds/*"
+              - Sid: ReadHintMode      # AI 끄기 스위치 파라미터 하나만 (보완 12). Ref = 이름("/스택/hint-mode")
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${HintModeParameter}"
               - Sid: InvokeHintProfile
                 Effect: Allow
                 Action: bedrock:InvokeModel
@@ -604,6 +641,7 @@ Resources:
       Role: !GetAtt HintRole.Arn
       MemorySize: 256
       Timeout: 10
+      ReservedConcurrentExecutions: !If [HasHintReservedConcurrency, !Ref HintReservedConcurrency, !Ref AWS::NoValue]
       Environment:
         Variables:
           BUCKET: !Ref Bucket
@@ -611,6 +649,18 @@ Resources:
           HINT_MODEL_ID: !Ref HintModelId
           HINT_MODEL_LABEL: !Ref HintModelLabel
           GLOBAL_DAILY_LIMIT: !Ref GlobalDailyHintLimit
+          HINT_MODE_PARAM: !Ref HintModeParameter
+
+  # AI 끄기 스위치 (보완 12). ai = 평소, fallback = Bedrock 없이 기본 힌트(AI_PAUSED), off = 힌트 없음(HINT_DISABLED).
+  # 사람이 aws ssm put-parameter로 바꾼다 (docs/human-todo.md 보완 12). 힌트 Lambda는 30초마다 다시 읽는다.
+  HintModeParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub "/${AWS::StackName}/hint-mode"
+      Type: String
+      Value: ai
+      AllowedPattern: "^(ai|fallback|off)$"
+      Description: "힌트 모드: ai | fallback | off"
 
   RecordFunction:
     Type: AWS::Serverless::Function
@@ -672,7 +722,7 @@ Resources:
       StageName: !Ref Stage
       EndpointConfiguration: { Type: REGIONAL }
       MethodSettings:
-        - { ResourcePath: "/*", HttpMethod: "*", ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 }
+        - { ResourcePath: "/*", HttpMethod: "*", ThrottlingRateLimit: !Ref ThrottleRate, ThrottlingBurstLimit: !Ref ThrottleBurst }
       Cors:
         AllowOrigin: !Sub "'${WebBucket.WebsiteURL}'"   # 웹사이트 주소 하나 (docs/plan-changes.md W02)
         AllowMethods: "'GET,POST,OPTIONS'"
@@ -722,11 +772,41 @@ Resources:
           properties:
             nickname: { type: string, maxLength: 64 }
 
-  # ------------------------------------------------------------------ 경보 (docs/plan.md 7장). 알림 대상(SNS)은 사람이 정한다
+  # ------------------------------------------------------------------ 경보 (docs/plan.md 7장)
+  # 알림: 경보 4개 → SNS 토픽 → (AlarmEmail이 있을 때) 이메일. OKActions는 넣지 않는다(메일 줄이기, 보완 12)
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-alarms"
+      DisplayName: CodeQuest alarms
+  AlarmTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref AlarmTopic]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CloudWatchAlarmsOnly   # 이 계정의 이 스택 경보만 게시할 수 있다
+            Effect: Allow
+            Principal: { Service: cloudwatch.amazonaws.com }
+            Action: sns:Publish
+            Resource: !Ref AlarmTopic
+            Condition:
+              ArnLike: { "aws:SourceArn": !Sub "arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${AWS::StackName}-*" }
+              StringEquals: { "aws:SourceAccount": !Ref AWS::AccountId }
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
   Api5xxRateAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${AWS::StackName}-api-5xx-over-5pct"
+      AlarmActions: [!Ref AlarmTopic]
       AlarmDescription: API 5xx 응답 비율이 5분 동안 5%를 넘음
       Namespace: AWS/ApiGateway
       MetricName: 5XXError
@@ -744,6 +824,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${AWS::StackName}-sandbox-timeout-spike"
+      AlarmActions: [!Ref AlarmTopic]
       AlarmDescription: 5분 동안 SANDBOX_TIMEOUT 제출이 5건 이상 (무한 루프 반복 제출·비용 확인)
       Namespace: CodeQuest
       MetricName: Submissions
@@ -761,6 +842,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${AWS::StackName}-submission-flow-failed"
+      AlarmActions: [!Ref AlarmTopic]
       AlarmDescription: 제출 처리 상태 머신 실행 실패 (접수가 502 RUNNER_ERROR로 응답)
       Namespace: AWS/States
       MetricName: ExecutionsFailed
@@ -777,6 +859,7 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Properties:
       AlarmName: !Sub "${AWS::StackName}-hint-tokens-80pct-daily"
+      AlarmActions: [!Ref AlarmTopic]
       AlarmDescription: 지난 24시간 힌트 토큰 합이 하루 한도(DailyTokenLimit)의 80%를 넘음
       Metrics:
         - Id: tokens

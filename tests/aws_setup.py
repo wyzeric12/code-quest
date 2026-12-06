@@ -14,6 +14,7 @@ ENV = {"AWS_REGION": REGION, "AWS_DEFAULT_REGION": REGION, "BUCKET": BUCKET, "RE
        "STATE_MACHINE_ARN": STATE_MACHINE_ARN, "HINT_MODEL_ID": "test-model-id",
        "PROBLEMS_TABLE": TABLES["Problems"], "SUBMISSIONS_TABLE": TABLES["Submissions"],
        "PROGRESS_TABLE": TABLES["Progress"], "HINT_CACHE_TABLE": TABLES["HintCache"],
+       "HINT_MODE_PARAM": "/cq-test/hint-mode",
        # moto가 가짜 자격 증명을 쓰게 한다 (실제 계정에 닿지 않음)
        "AWS_ACCESS_KEY_ID": "testing", "AWS_SECRET_ACCESS_KEY": "testing", "AWS_SESSION_TOKEN": "testing"}
 

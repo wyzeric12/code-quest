@@ -1,5 +1,6 @@
 """힌트 Lambda. 역할은 하나: 오답 정보를 받아 정답이 새지 않은 힌트 한 개를 돌려준다.
-권한: Bedrock 모델 1개 호출, HintCache 테이블(캐시 + 하루 한도 카운터: player_id별·서비스 전체), S3 seeds/ 읽기(참고 정답).
+권한: Bedrock 모델 1개 호출, HintCache 테이블(캐시 + 하루 한도 카운터: player_id별·서비스 전체), S3 seeds/ 읽기(참고 정답),
+SSM 파라미터 1개 읽기(AI 끄기 스위치 hint-mode: ai | fallback | off, 보완 12).
 """
 import difflib
 import io
@@ -129,11 +130,13 @@ def build_prompt(ev, reference_src):
 
 def make_handler(store, load_reference, call_model, model_id=None, model_label=None,
                  today=lambda: time.strftime("%Y-%m-%d"), prompt_version=PROMPT_VERSION,
-                 global_limit=GLOBAL_DAILY_LIMIT):
+                 global_limit=GLOBAL_DAILY_LIMIT, hint_mode=lambda: "ai"):
     """store: MemoryHintStore·DynamoHintStore(adapters.py) 또는 시험용 dict.
     model_id는 lambda_handler가 환경변수 HINT_MODEL_ID에서 받아 넘긴다 (코드에 모델 ID를 두지 않는다).
     prompt_version: 프롬프트 비교 평가(tests/eval_hints.py --prompts)용. 배포(build)는 항상 기본 PROMPT_VERSION.
-    시스템 프롬프트 누출 검사는 그 버전의 프롬프트로 한다. 정답 누출 검사 규칙은 버전과 상관없이 같다."""
+    시스템 프롬프트 누출 검사는 그 버전의 프롬프트로 한다. 정답 누출 검사 규칙은 버전과 상관없이 같다.
+    hint_mode: 지금 모드("ai"|"fallback"|"off")를 돌려주는 함수. 운영은 adapters.ssm_hint_mode(30초 캐시).
+      fallback = Bedrock 없이 유형별 기본 힌트(AI_PAUSED), off = 힌트 없음(HINT_DISABLED). 둘 다 한도를 차감하지 않는다."""
     from app.hint.adapters import MemoryHintStore
     if isinstance(store, dict):
         store = MemoryHintStore(store)
@@ -169,6 +172,14 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
     def _handle(ev):
         t0 = time.perf_counter()
         base = {"prompt_version": prompt_version, "model_version": f"{label} / {prompt_version}"}
+        # AI 끄기 스위치(보완 12). 한도 확인보다 먼저: 모델을 부르지 않는 모드에서는 한도를 차감하지 않는다.
+        # 모델을 쓰지 않았으므로 model_version은 비운다(상태 머신 HintUnavailable과 같게).
+        mode = hint_mode()
+        if mode == "off":
+            return {**base, "model_version": None, "text": None, "source": "none", "error": "HINT_DISABLED"}
+        if mode == "fallback":
+            return {**base, "model_version": None, "source": "fallback", "error": "AI_PAUSED",
+                    "text": FALLBACK.get(ev["problem"]["bug"]["type"], FALLBACK["_default"])}
         # 한도 순서: 개인 30회 → 서비스 전체 → 캐시 → Bedrock.
         # 개인 한도를 먼저 보면, 한도를 다 쓴 player_id 하나가 계속 보내도 전체 카운터가 오르지 않는다(G11 결정).
         day = today()
@@ -203,17 +214,19 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
     return handler
 
 
-def build(ddb=None, s3=None, bedrock=None):
+def build(ddb=None, s3=None, bedrock=None, ssm=None):
     """실제 어댑터를 연결한다. 시험에서는 moto 클라이언트를 넘길 수 있다."""
     from app.common.aws import client, env
-    from app.hint.adapters import DynamoHintStore, bedrock_model, s3_reference_loader
+    from app.hint.adapters import DynamoHintStore, bedrock_model, s3_reference_loader, ssm_hint_mode
     model_id = env("HINT_MODEL_ID")
+    mode = ssm_hint_mode(ssm or client("ssm"), env("HINT_MODE_PARAM"),
+                         on_error=lambda why: obs.log(status="hint_mode_read_failed", error_type=f"HINT_MODE_READ:{why}"))
     return make_handler(
         DynamoHintStore(ddb or client("dynamodb"), env("HINT_CACHE_TABLE")),
         s3_reference_loader(s3 or client("s3"), env("BUCKET")),
         bedrock_model(bedrock or client("bedrock-runtime")),
         model_id=model_id, model_label=os.environ.get("HINT_MODEL_LABEL") or model_id,
-        global_limit=int(os.environ.get("GLOBAL_DAILY_LIMIT") or GLOBAL_DAILY_LIMIT))
+        global_limit=int(os.environ.get("GLOBAL_DAILY_LIMIT") or GLOBAL_DAILY_LIMIT), hint_mode=mode)
 
 
 _handler = None

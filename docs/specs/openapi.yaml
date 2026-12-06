@@ -4,7 +4,7 @@ info:
   version: 0.1.0
   description: |
     GET은 조회 Lambda, POST는 접수 Lambda가 받는다. POST /submissions는 Step Functions Express(동기)로 처리한다.
-    모든 응답에 request_id가 있다. AI 장애나 힌트 한도 초과는 200 + error 필드로 알린다.
+    모든 응답에 request_id가 있다. AI 장애·힌트 한도 초과·운영자의 힌트 멈춤(AI_PAUSED)·끔(HINT_DISABLED)은 200 + error 필드로 알린다.
     힌트 한도는 player_id별 하루 30회이고, 서비스 전체 하루 상한(기본 1,000회)도 있다. 넘으면 error가 HINT_QUOTA다.
     POST /submissions의 player_id는 POST /players로 만든 것이어야 한다. 아니면 404 PLAYER_NOT_FOUND. (2026-12-06, 작업 11 A2)
 servers:
@@ -150,7 +150,14 @@ components:
         model_version: { type: string, nullable: true }
         problem_version: { type: string }
         latency_ms: { type: object, properties: { grade: { type: number }, hint: { type: number, nullable: true }, record: { type: number, nullable: true }, total: { type: number } } }
-        error: { type: string, nullable: true, enum: [null, AI_UNAVAILABLE, HINT_QUOTA] }
+        error:
+          type: string
+          nullable: true
+          enum: [null, AI_UNAVAILABLE, HINT_QUOTA, AI_PAUSED, HINT_DISABLED]
+          description: >-
+            힌트 쪽 안내 코드. 채점 결과는 어느 경우에도 그대로 온다.
+            AI_PAUSED = 운영자가 AI 힌트를 잠시 멈춤(hint 필드에 유형별 기본 힌트),
+            HINT_DISABLED = 운영자가 힌트를 끔(hint null). 둘 다 하루 힌트 한도를 차감하지 않는다 (2026-12-06, 작업 12)
     Error:
       type: object
       properties:

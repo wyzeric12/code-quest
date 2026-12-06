@@ -272,3 +272,37 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
   그래도 3초에 가까우면 팀이 정한다: 메모리 1024MB 또는 제한 시간 조정 (plan 11장)
 - [ ] L-3. 웹 화면 다시 올리기 (`null` 수정 반영): `scripts/publish_web.sh cq-dev` → 추천이 없는 새 닉네임으로 스테이지 화면에 "null"이 없는지
 - 비용: 조회 512MB는 요청당 단가 두 배지만 시연 규모에서 월 1센트 미만 차이
+
+## 보완 12: 안전장치 — 경보 알림 · AI 끄기 스위치 · PITR (2026-12-06)
+
+근거: `docs/next/12-safety-switches.md`, `docs/plan-changes.md` C29·C30, 결정은 `docs/next/gate-log.md` G12-*.
+배포는 13번(1차 배포)에서 11번과 함께 한 번에 해요.
+
+- [ ] 12-1. 13번 배포 명령에 두 값을 넣어요. 이메일은 저장소·samconfig.toml에 적지 않아요 (G12-3)
+  ```bash
+  --parameter-overrides ... AlarmEmail=받을주소 HintReservedConcurrency=5
+  ```
+  - `HintReservedConcurrency=5`(G12-1): 힌트 Lambda가 동시에 5개까지만 돌아요. 넘치는 요청은 기본 안내(AI_UNAVAILABLE)로 가고 채점 결과는 그대로예요
+- [ ] 12-2. 배포 후 받은 편지함에서 **AWS Notification - Subscription Confirmation** 메일의 `Confirm subscription` 링크를 눌러요. 안 누르면 알림이 오지 않아요 (스팸함도 확인)
+  ```bash
+  aws sns list-subscriptions-by-topic --region ap-northeast-2 \
+    --topic-arn "arn:aws:sns:ap-northeast-2:$(aws sts get-caller-identity --query Account --output text):cq-dev-alarms" \
+    --query "Subscriptions[].SubscriptionArn" --output text      # PendingConfirmation이 아니라 arn:...이면 확인 완료
+  ```
+- [ ] 12-3. AI 끄기 스위치. 요금이 갑자기 늘거나 Bedrock이 이상할 때 배포 없이 바꿔요. 30초 안에 반영돼요
+  ```bash
+  aws ssm put-parameter --name /cq-dev/hint-mode --value fallback --overwrite --region ap-northeast-2   # 끄기(기본 힌트)
+  aws ssm put-parameter --name /cq-dev/hint-mode --value off --overwrite --region ap-northeast-2        # 힌트 아예 끄기
+  aws ssm put-parameter --name /cq-dev/hint-mode --value ai --overwrite --region ap-northeast-2         # 되돌리기
+  aws ssm get-parameter --name /cq-dev/hint-mode --region ap-northeast-2 --query Parameter.Value       # 지금 값
+  ```
+  - `fallback`: 학생은 유형별 기본 힌트 + "지금은 AI 힌트를 잠시 쉬고 있어요" 안내. `off`: 힌트 없이 "지금은 힌트를 제공하지 않아요". 둘 다 채점 결과는 그대로, 하루 힌트 한도는 차감하지 않아요
+  - 다시 배포해도 바꾼 값은 유지돼요(템플릿의 `Value: ai`를 고칠 때만 덮어써요). 허용값은 `ai | fallback | off`뿐이라 다른 값은 AWS가 거절해요
+  - 확인: 힌트 로그(`/aws/lambda/cq-dev-hint`)의 `error_type`이 `AI_PAUSED`/`HINT_DISABLED`. 읽기 실패는 `status: hint_mode_read_failed` 한 줄(그때는 직전 값, 처음이면 `ai`)
+- [ ] 12-4. (선택) 경보 시험: 경보 하나를 잠깐 ALARM으로 바꿔 메일이 오는지 봐요. 다음 평가 때 원래 상태로 돌아가요
+  ```bash
+  aws cloudwatch set-alarm-state --alarm-name cq-dev-submission-flow-failed --state-value ALARM \
+    --state-reason "보완 12 알림 시험" --region ap-northeast-2
+  ```
+- PITR: DynamoDB 4개 모두 켜짐. 콘솔 DynamoDB › 테이블 › 백업 탭에서 "특정 시점으로 복구: 켜짐" 확인. 복구는 새 테이블로만 만들어져요(원래 테이블은 그대로)
+- 비용: SNS 이메일 월 1,000건 무료, SSM 표준 파라미터 무료(GetParameter는 실행 환경마다 30초에 한 번), PITR은 테이블 크기(GB)당 과금이라 지금 크기에서는 월 몇 센트 이하 — 16번 비용표에 고정비로 적어요

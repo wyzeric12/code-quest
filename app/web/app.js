@@ -3,7 +3,7 @@
 import { api } from "./api.js";
 
 // ---------------------------------------------------------------- 안내 문구
-// openapi.yaml Error.error 목록 + 힌트 오류(AI_UNAVAILABLE, HINT_QUOTA) + 네트워크
+// openapi.yaml Error.error 목록 + 힌트 오류(AI_UNAVAILABLE, HINT_QUOTA, AI_PAUSED, HINT_DISABLED) + 네트워크
 export const ERROR_MESSAGES = {
   BAD_REQUEST: "요청 형식이 올바르지 않아요. 새로고침 후 다시 시도해 주세요.",
   INVALID_NICKNAME: "닉네임은 2~12자의 한글·영문·숫자·밑줄(_)만 쓸 수 있어요.",
@@ -19,6 +19,9 @@ export const ERROR_MESSAGES = {
   RUNNER_ERROR: "채점 서버에 문제가 생겼어요. 잠시 후 다시 시도해 주세요. 학생 코드 문제가 아니에요.",
   AI_UNAVAILABLE: "지금은 힌트를 만들 수 없어요. 채점 결과는 위와 같아요. 잠시 후 다시 제출하면 힌트를 받을 수 있어요.",
   HINT_QUOTA: "오늘 받을 수 있는 힌트(30회)를 모두 썼어요. 채점 결과는 위와 같아요. 내일 다시 받을 수 있어요.",
+  // 운영자가 AI 끄기 스위치를 내렸을 때 (보완 12). AI_PAUSED는 기본 힌트와 함께, HINT_DISABLED는 힌트 없이 온다
+  AI_PAUSED: "지금은 AI 힌트를 잠시 쉬고 있어요. 위 힌트는 기본 안내예요. 채점 결과는 그대로예요.",
+  HINT_DISABLED: "지금은 힌트를 제공하지 않아요. 채점 결과는 위와 같아요.",
   NETWORK: "서버에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.",
 };
 const STATUS_TEXT = {
