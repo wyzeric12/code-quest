@@ -1,0 +1,57 @@
+section,item,service,unit,quantity,unit_price_usd,cost_usd,source,note
+input,query_avg_ms,Lambda,ms,90,,,"실측 상한 after-security detail 왕복 평균",512MB arm64
+input,intake_avg_ms,Lambda,ms,217,,,"실측 after-security submit-pass server_ms.total 평균 600건",256MB arm64; Step Functions 대기 포함
+input,grader_avg_ms,Lambda,ms,70,,,"실측 after-security server_ms.grade 평균",1024MB arm64
+input,hint_cache_avg_ms,Lambda,ms,39,,,"실측 after-security submit-hint server_ms.hint 평균",256MB arm64
+input,hint_model_avg_ms,Lambda,ms,1757,,,"실측 baseline 재측정 첫 건",256MB arm64
+input,record_avg_ms,Lambda,ms,50,,,"가정: 217-70=147ms 안",256MB arm64
+input,hint_input_tokens_per_call,Bedrock,tokens,452,,,"실측 load-test.md baseline 18080/40",
+input,hint_output_tokens_per_call,Bedrock,tokens,147,,,"실측 load-test.md baseline 5880/40",
+input,hint_calls_per_miss,Bedrock,calls,1~2,,,"코드 app/hint/handler.py",누출 차단 시 재생성 1회
+input,log_bytes_per_request,CloudWatch Logs,bytes,1024,,,"가정 상한: storedBytes 합 645102",
+input,cloudfront_hit_rate,CloudFront,ratio,,,,"14: load-test.md after-cloudfront",
+price,lambda_arm64_gb_s,Lambda,GB-s,,0.0000133334,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,lambda_requests_1m,Lambda,1M req,,0.20,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,apigw_rest_1m,API Gateway,1M req,,3.50,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,sfn_express_requests_1m,Step Functions,1M req,,1.00,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,sfn_express_gb_s,Step Functions,GB-s,,0.00001667,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,ddb_rru_1m,DynamoDB,1M RRU,,0.1355,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,ddb_wru_1m,DynamoDB,1M WRU,,0.68,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,ddb_storage_gb_month,DynamoDB,GB-month,,0.27075,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,ddb_pitr_gb_month,DynamoDB,GB-month,,0.2166,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,s3_get_1k,S3,1k req,,0.00035,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,s3_put_1k,S3,1k req,,0.0045,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,s3_storage_gb_month,S3,GB-month,,0.025,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,logs_ingest_gb,CloudWatch Logs,GB,,0.76,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,logs_storage_gb_month,CloudWatch Logs,GB-month,,0.0314,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,custom_metric_month,CloudWatch,metric-month,,0.30,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,alarm_standard_month,CloudWatch,alarm-month,,0.10,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,sns_email,SNS,notification,,0.00002,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,ssm_standard_param,SSM,param,,0,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,cloudfront_https_10k,CloudFront,10k req,,0.012,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,cloudfront_transfer_gb,CloudFront,GB,,0.120,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,bedrock_haiku45_input_1m,Bedrock,1M tokens,,1.00,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+price,bedrock_haiku45_output_1m,Bedrock,1M tokens,,5.00,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
+per_request,detail_get,all,request,1,,,"표 1",
+per_request,submit_pass,all,request,1,,,"표 1",
+per_request,submit_fail_hint_cache,all,request,1,,,"표 1",
+per_request,submit_fail_hint_model,all,request,1,,,"표 1",
+scenario,demo_100_per_day,all,day,1000 submissions,,,"가정",
+scenario,class_1000_1h,all,hour,60000 submissions,,,"가정",
+scenario,users_10k_1h,all,hour,600000 submissions,,,"가정",
+scenario,student_month,all,month,300 submissions,,,"지시서 가정: 오답 60%",
+fixed,alarms,CloudWatch,alarm-month,4,0.10,0.40,"설정 infra/template.yaml",
+fixed,custom_metrics,CloudWatch,metric-month,26,0.30,7.80,"실측 list-metrics 2026-12-06",
+fixed,pitr,DynamoDB,GB-month,,,,"G16-1 + 테이블 크기",
+per_request,hint_model_call,Bedrock,call,1,,0.00119,"계산 452×1/1M + 147×5/1M",차단 시 2회 0.0024
+cap,global_daily_hint_bedrock,Bedrock,day,2000 calls,,2.4,"설정 GlobalDailyHintLimit 1000 × 2",
+per_request,detail_get_total,all,request,1,,0.0000054,"계산 표 1",
+per_request,submit_pass_total,all,request,1,,0.0000170,"계산 표 1",
+per_request,submit_fail_cache_total,all,request,1,,0.0000192,"계산 표 1",
+per_request,submit_fail_model_total,all,request,1,,0.0012205,"계산 표 1",
+scenario_cost,demo_100_per_day,all,day,,,0.75,"계산 표 2",Bedrock 95%
+scenario_cost,class_1000_1h,all,hour,,,2.95,"계산 표 2",Bedrock 40%
+scenario_cost,users_10k_1h,all,hour,,,18.7,"계산 표 2",Bedrock 6%
+scenario_cost,student_month,all,month,,,0.23,"계산 표 2",Bedrock 95%
+fixed_total,monthly_fixed,all,month,,,8.2,"계산 6절",지표 95%
+compare,fargate_arm_2x_1vcpu_2gb,Fargate,month,1460 task-hours,0.03725 vCPU-h / 0.00409 GB-h,66.3,"공식 Price List 2026-12-06 + 가정",LB 제외
