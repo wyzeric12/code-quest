@@ -55,3 +55,4 @@
 | 2026-12-06 | G14-3 | 화면 전환 확인(사람): PC·휴대폰 https 자물쇠, 휴대폰 경고 없음, 전체 흐름 정상, CORS 오류 없음 | docs/evidence/cloudfront-before-after.md |
 | 2026-12-06 | G14-5 | 옛 http 주소(S3 웹사이트) 발표 후까지 유지, 발표 자료엔 https 주소만. 발표 뒤 끄기(템플릿 수정 → 재배포) | docs/next/14 |
 | 2026-12-06 | G14-6 | 스로틀 최종값 ① 10/20 선택. 미리 보기 ApiStage Modify 1(Replacement False) → 배포 UPDATE_COMPLETE, ThrottleRate 10·ThrottleBurst 20 확인 | sam deploy, describe-stacks |
+| 2026-12-07 | G16 채움 | 14번 값 반영(상세 적중 100%, 조회 Lambda 1,204→604, 스로틀 10/20). 고정비 정정: CloudWatch 사용자 지표는 보낸 시간만 시간 단위 과금(공식 가격 페이지 인용) → 요청 0인 달 $8.2 → $0.40(경보만), 사용 1시간당 최대 $0.011 | docs/cost-estimate.md 6절 |

@@ -9,7 +9,7 @@ input,hint_input_tokens_per_call,Bedrock,tokens,452,,,"실측 load-test.md basel
 input,hint_output_tokens_per_call,Bedrock,tokens,147,,,"실측 load-test.md baseline 5880/40",
 input,hint_calls_per_miss,Bedrock,calls,1~2,,,"코드 app/hint/handler.py",누출 차단 시 재생성 1회
 input,log_bytes_per_request,CloudWatch Logs,bytes,1024,,,"가정 상한: storedBytes 합 645102",
-input,cloudfront_hit_rate,CloudFront,ratio,,,,"14: load-test.md after-cloudfront",
+input,cloudfront_hit_rate,CloudFront,ratio,1.00,,,"실측 14번 load-test.md after-cloudfront 600/600",시험 조건 상한
 price,lambda_arm64_gb_s,Lambda,GB-s,,0.0000133334,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
 price,lambda_requests_1m,Lambda,1M req,,0.20,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
 price,apigw_rest_1m,API Gateway,1M req,,3.50,,"공식 Price List API ap-northeast-2, 2026-12-06 확인",
@@ -41,7 +41,7 @@ scenario,class_1000_1h,all,hour,60000 submissions,,,"가정",
 scenario,users_10k_1h,all,hour,600000 submissions,,,"가정",
 scenario,student_month,all,month,300 submissions,,,"지시서 가정: 오답 60%",
 fixed,alarms,CloudWatch,alarm-month,4,0.10,0.40,"설정 infra/template.yaml",
-fixed,custom_metrics,CloudWatch,metric-month,26,0.30,7.80,"실측 list-metrics 2026-12-06",
+hourly,custom_metrics,CloudWatch,active-hour,26,0.30/730,0.011,"실측 list-metrics 2026-12-06 + 공식 aws.amazon.com/cloudwatch/pricing 2026-12-07: 보낸 시간만 시간 단위 과금",요청 0이면 0; 매시간이면 상한 7.80/월
 fixed,pitr,DynamoDB,GB-month,,,,"G16-1 + 테이블 크기",
 per_request,hint_model_call,Bedrock,call,1,,0.00119,"계산 452×1/1M + 147×5/1M",차단 시 2회 0.0024
 cap,global_daily_hint_bedrock,Bedrock,day,2000 calls,,2.4,"설정 GlobalDailyHintLimit 1000 × 2",
@@ -53,5 +53,7 @@ scenario_cost,demo_100_per_day,all,day,,,0.75,"계산 표 2",Bedrock 95%
 scenario_cost,class_1000_1h,all,hour,,,2.95,"계산 표 2",Bedrock 40%
 scenario_cost,users_10k_1h,all,hour,,,18.7,"계산 표 2",Bedrock 6%
 scenario_cost,student_month,all,month,,,0.23,"계산 표 2",Bedrock 95%
-fixed_total,monthly_fixed,all,month,,,8.2,"계산 6절",지표 95%
+fixed_total,monthly_fixed,all,month,,,0.40,"계산 6절: 경보 4개만 (2026-12-07 정정, 이전 8.2)",
 compare,fargate_arm_2x_1vcpu_2gb,Fargate,month,1460 task-hours,0.03725 vCPU-h / 0.00409 GB-h,66.3,"공식 Price List 2026-12-06 + 가정",LB 제외
+input,query_invocations_before_after,Lambda,invocations,1204->604,,,"실측 14번 CloudWatch Invocations",
+config,api_throttle,API Gateway,rate/burst,10/20,,,"설정 G14-6 2026-12-06",
