@@ -306,3 +306,19 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
   ```
 - PITR: DynamoDB 4개 모두 켜짐. 콘솔 DynamoDB › 테이블 › 백업 탭에서 "특정 시점으로 복구: 켜짐" 확인. 복구는 새 테이블로만 만들어져요(원래 테이블은 그대로)
 - 비용: SNS 이메일 월 1,000건 무료, SSM 표준 파라미터 무료(GetParameter는 실행 환경마다 30초에 한 번), PITR은 테이블 크기(GB)당 과금이라 지금 크기에서는 월 몇 센트 이하 — 16번 비용표에 고정비로 적어요
+
+## 보완 15: 학생 기록 삭제 (2026-12-07)
+
+삭제 요청이 오면 사람 터미널(AWS 로그인 상태)에서 실행해요. 에이전트는 `--run`을 실행하지 않아요.
+
+- [ ] 15-1. 먼저 건식으로 실행해서 지울 개수를 확인해요 (아무것도 바뀌지 않아요)
+  ```bash
+  python scripts/delete_player.py --stack cq-dev --player p-…
+  ```
+- [ ] 15-2. 개수가 맞으면 실제로 지워요. 마지막 줄에 "삭제 후 남은 항목"이 모두 0이면 끝이에요
+  ```bash
+  python scripts/delete_player.py --stack cq-dev --player p-… --run
+  ```
+  - 지우는 것: Progress(PROFILE·진행도), Submissions, S3 `submissions/{request_id}.py` 모든 버전, HintCache `QUOTA#player_id#최근 3일`
+  - 필요한 권한: dynamodb Query·GetItem·DeleteItem, s3 ListBucketVersions·DeleteObjectVersion, cloudformation DescribeStacks
+  - 되돌릴 수 없어요. PITR 백업에는 35일 동안 남아요 (`docs/privacy.md` 4절)

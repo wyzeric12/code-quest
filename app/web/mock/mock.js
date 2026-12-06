@@ -65,9 +65,11 @@ export async function handle(method, path, body) {
     return { status: 200, body: pub };
   }
   if (method === "GET" && seg[0] === "progress") {
+    // 서버처럼 없는 player_id에도 200 + nickname null (복구 코드 확인, 보완 15). 모의 player_id는 p-mock…
+    if (!/^p-mock/.test(seg[1] || "")) return { status: 200, body: { nickname: null, problems: [], weak_types: [] } };
     let nick = null;
     try { nick = JSON.parse(localStorage.getItem("cq.player")).nickname; } catch { /* 무시 */ }
-    return reply(200, "progress.json", nick ? { nickname: nick } : {});
+    return reply(200, "progress.json", { nickname: nick || "모의학생" });
   }
   return reply(404, "error-404-not-found.json");
 }

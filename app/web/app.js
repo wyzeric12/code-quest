@@ -24,6 +24,14 @@ export const ERROR_MESSAGES = {
   HINT_DISABLED: "지금은 힌트를 제공하지 않아요. 채점 결과는 위와 같아요.",
   NETWORK: "서버에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.",
 };
+// 복구 코드(보완 15): player_id를 다른 브라우저·기기에 옮겨 이어 한다. 로그인이 아니라서 코드가 곧 열쇠다
+const RECOVERY_RE = /^p-[0-9a-z]{4,32}$/;
+const RECOVERY_TEXT = {
+  help: "다른 기기에서 이어 하려면 이 코드를 입력하세요. 코드를 아는 사람은 내 기록을 볼 수 있으니 공유하지 마세요.",
+  limit: "복구 코드는 비밀번호 역할을 해요. 잃어버리면 찾을 수 없어요 (로그인 기능은 아직 없어요).",
+  bad: "복구 코드 형식이 아니에요. 기록 화면에 보이는 p-로 시작하는 코드를 그대로 넣어 주세요.",
+  notFound: "이 복구 코드로 저장된 기록이 없어요. 코드를 다시 확인해 주세요.",
+};
 const STATUS_TEXT = {
   PASSED: "통과!", FAILED_TESTS: "아직 틀렸어요", SANDBOX_TIMEOUT: "시간 초과", MEMORY_LIMIT: "메모리 초과",
 };
@@ -138,9 +146,35 @@ function startView() {
   el("p", {}, "AI가 심어 둔 버그를 찾아 고치는 파이썬 디버깅 연습이에요. 닉네임만 정하면 바로 시작해요."),
   el("label", { for: "nick" }, "닉네임"), input,
   el("p", { class: "muted small" }, "2~12자, 한글·영문·숫자·밑줄. 로그인은 없고, 이 브라우저에 기록이 남아요."),
+  el("p", { class: "muted small" }, "실명이나 연락처는 쓰지 마세요."),
   msg, el("button", { type: "submit" }, "시작하기"));
-  show(form);
+  show(form, recoverForm());
   input.focus();
+}
+
+// 복구 코드로 이어 하기: GET /progress/{코드}의 nickname이 있으면 서버에 있는 학생이다 (없는 코드도 200 + nickname null)
+function recoverForm() {
+  const code = el("input", { id: "recover", maxlength: "40", autocomplete: "off", spellcheck: "false", placeholder: "p-…", "aria-label": "복구 코드" });
+  const msg = el("div");
+  const form = el("form", { class: "card narrow", onsubmit: async (e) => {
+    e.preventDefault();
+    const v = code.value.trim();
+    if (!RECOVERY_RE.test(v)) return msg.replaceChildren(notice(RECOVERY_TEXT.bad));
+    const btn = form.querySelector("button");
+    btn.disabled = true;
+    const r = await api.progress(v);
+    btn.disabled = false;
+    if (r.status === 200 && r.body && r.body.nickname) {
+      store.set("cq.player", { player_id: v, nickname: r.body.nickname });
+      store.del("cq.history");                          // 이 브라우저의 지난 목록은 다른 학생 것일 수 있다
+      location.hash = "#/stages";
+    } else msg.replaceChildren(notice(r.status === 200 ? RECOVERY_TEXT.notFound : errorText(r.status, r.body)));
+  } },
+  el("h2", {}, "복구 코드로 이어 하기"),
+  el("p", { class: "muted small" }, "다른 브라우저에서 만든 기록을 이어 하려면 그 브라우저의 기록 화면에 있는 복구 코드를 넣어요."),
+  code, msg, el("button", { type: "submit", class: "secondary" }, "이어 하기"),
+  el("p", { class: "muted small" }, RECOVERY_TEXT.limit));
+  return form;
 }
 
 // ---------------------------------------------------------------- 화면 2: 스테이지 목록
@@ -298,8 +332,21 @@ async function historyView() {
     el("form", { class: "inline", onsubmit: (e) => { e.preventDefault(); if (ridInput.value.trim()) location.hash = `#/history/${encodeURIComponent(ridInput.value.trim())}`; } },
       ridInput, el("button", { type: "submit", class: "secondary" }, "요청 번호로 보기")),
     el("p", { class: "muted small" }, "다른 브라우저에서 만든 기록은 요청 번호로 볼 수 있어요. 내 기록만 보여요."),
+    ...recoveryBlock(p.player_id),
     el("button", { type: "button", class: "link", onclick: () => { store.del("cq.player"); store.del("cq.history"); location.hash = "#/start"; } }, "이 브라우저에서 나가기"));
   show(...parts);
+}
+
+function recoveryBlock(id) {
+  const msg = el("span", { class: "muted small", role: "status" });
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(id); msg.textContent = " 복사했어요."; }
+    catch { msg.textContent = " 복사하지 못했어요. 코드를 직접 선택해 복사해 주세요."; }
+  };
+  return [el("h2", {}, "복구 코드"),
+    el("p", {}, el("code", { class: "recovery" }, id), " ", el("button", { type: "button", class: "secondary", onclick: copy }, "복사"), msg),
+    el("p", { class: "muted small" }, RECOVERY_TEXT.help),
+    el("p", { class: "muted small" }, RECOVERY_TEXT.limit)];
 }
 
 async function savedView(rid) {

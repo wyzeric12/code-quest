@@ -56,3 +56,8 @@
 | 2026-12-06 | G14-5 | 옛 http 주소(S3 웹사이트) 발표 후까지 유지, 발표 자료엔 https 주소만. 발표 뒤 끄기(템플릿 수정 → 재배포) | docs/next/14 |
 | 2026-12-06 | G14-6 | 스로틀 최종값 ① 10/20 선택. 미리 보기 ApiStage Modify 1(Replacement False) → 배포 UPDATE_COMPLETE, ThrottleRate 10·ThrottleBurst 20 확인 | sam deploy, describe-stacks |
 | 2026-12-07 | G16 채움 | 14번 값 반영(상세 적중 100%, 조회 Lambda 1,204→604, 스로틀 10/20). 고정비 정정: CloudWatch 사용자 지표는 보낸 시간만 시간 단위 과금(공식 가격 페이지 인용) → 요청 0인 달 $8.2 → $0.40(경보만), 사용 1시간당 최대 $0.011 | docs/cost-estimate.md 6절 |
+| 2026-12-07 | G15-1 | 승인: Bedrock 근거는 AWS 공식 문서 인용(처리 리전 해외 가능·모델 제공사 비공유). 모델 학습 여부는 공식 문장 못 찾아 '확인 못 함', 계정 보관 모드도 '확인 못 함' | docs/privacy.md 3절 |
+| 2026-12-07 | G15-2 | M-6 재현: 새로고침·탭 다시 열기 기록 보임(예), 다른 브라우저 안 보임(아니요), 서버 /progress 기록 있음(예) → 설계대로(브라우저 저장). 조치: 복구 코드(G15-3) | docs/evidence/m6-check.md |
+| 2026-12-07 | G15-3 | 승인 ①: 기록 화면에 복구 코드(player_id)+복사 버튼+공유 금지 안내, 시작 화면에 '복구 코드로 이어 하기'(GET /progress의 nickname으로 존재 확인) | app/web/app.js |
+| 2026-12-07 | G15-4 | 웹 게시(publish_web.sh cq-dev)+무효화 후 확인: 시크릿 창에서 복구 코드로 기록 2개 보임 | docs/evidence/m6-check.md |
+| 2026-12-07 | G15-5 | 커밋 승인(config.js 제외). push는 사람 | git log |

@@ -133,3 +133,38 @@ def test_m09_recommendation_notice_shows_titles_not_ids():
     st = load("stages.json")
     titles = {s["problem_id"]: s["title"] for s in st["stages"]}
     assert st["recommended"] and all(i in titles for i in st["recommended"])
+
+
+def test_s15_recovery_code_flow():
+    """보완 15 복구 코드: 기록 화면에 표시·복사·공유 금지 안내, 시작 화면에서 GET /progress의 nickname으로 확인."""
+    app = (WEB / "app.js").read_text(encoding="utf-8")
+    hist = app[app.index("async function historyView"):app.index("async function savedView")]
+    assert "...recoveryBlock(p.player_id)" in hist
+    assert "navigator.clipboard.writeText(id)" in hist and "RECOVERY_TEXT.help" in hist
+    assert "코드를 아는 사람은 내 기록을 볼 수 있으니 공유하지 마세요" in app
+    assert "로그인 기능은 아직 없어요" in app                       # 한계 안내
+    rec = app[app.index("function recoverForm"):app.index("async function stagesView")]
+    assert "RECOVERY_RE.test(v)" in rec and "api.progress(v)" in rec
+    assert "r.status === 200 && r.body && r.body.nickname" in rec      # 없는 코드는 200 + nickname null
+    assert 'store.set("cq.player", { player_id: v, nickname: r.body.nickname })' in rec
+    assert 'store.del("cq.history")' in rec
+    start = app[app.index("function startView"):app.index("function recoverForm")]
+    assert "show(form, recoverForm())" in start and "실명이나 연락처는 쓰지 마세요" in start
+    # 모의 모드: 없는 코드는 서버처럼 200 + nickname null, 모의 player_id(p-mock…)는 닉네임이 있다
+    mock = (WEB / "mock" / "mock.js").read_text(encoding="utf-8")
+    assert "nickname: null, problems: [], weak_types: []" in mock and "/^p-mock/" in mock
+    assert re.fullmatch(r"p-[0-9a-z]{4,32}", "p-" + "0123456789abcdef")   # 실제 player_id 형식(p- + 16자)과 맞음
+    assert "const RECOVERY_RE = /^p-[0-9a-z]{4,32}$/;" in app
+
+
+def test_s15_query_progress_unknown_player_has_no_nickname():
+    """복구 코드 확인의 근거: 조회 Lambda는 없는 player_id에 nickname null을 돌려준다."""
+    import app.query.handler as Q
+
+    class S:
+        def progress(self, p):
+            return [{"sk": "PROFILE", "nickname": "n"}] if p == "p-known" else []
+    h = Q.make_handler(S())
+    ev = lambda p: {"resource": "/progress/{player_id}", "httpMethod": "GET", "pathParameters": {"player_id": p}}
+    assert json.loads(h(ev("p-nobody"))["body"])["nickname"] is None
+    assert json.loads(h(ev("p-known"))["body"])["nickname"] == "n"
