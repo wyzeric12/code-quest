@@ -270,12 +270,32 @@ function resultBlock(r, { live = false, onHint2 = null, level = 1 } = {}) {
   if (r.hint) hintBox.append(el("p", { class: "hint-text" }, r.hint));
   if (r.error && ERROR_MESSAGES[r.error]) hintBox.append(notice(ERROR_MESSAGES[r.error], "warn"));
   if (!r.hint && !r.error) hintBox.append(el("p", { class: "muted" }, passed ? "통과해서 힌트가 필요 없어요." : "힌트가 없어요."));
+  if (live && r.hint) hintBox.append(feedbackBlock(r, level));
   if (live && onHint2 && r.status === "FAILED_TESTS" && level === 1 && !r.error) {
     hintBox.append(el("p", { class: "muted small" }, "2단계 힌트는 같은 코드를 한 번 더 제출해 받아요. 오답 1회(−5)와 2단계 힌트(−20)가 점수에 반영돼요."),
       el("button", { type: "button", class: "secondary", onclick: onHint2 }, "2단계 보기"));
   }
   parts.push(hintBox, el("p", { class: "muted small" }, `요청 번호 ${r.request_id} · ${r.problem_version || ""}${r.model_version ? " · " + r.model_version : ""}`));
   return parts;
+}
+
+// 힌트 신고 (보완 22). 한 힌트(요청 번호 + 단계)에 한 번만 — 이 브라우저에 보낸 것을 기억한다
+const FEEDBACK_LABELS = [["helpful", "도움 됐어요"], ["leaked", "답을 거의 알려 줬어요"], ["irrelevant", "엉뚱해요"]];
+function feedbackBlock(r, level) {
+  const key = `cq.fb.${r.request_id}.${level}`;
+  const box = el("div", { class: "feedback" });
+  const done = (text) => box.replaceChildren(notice(text, "info"));
+  if (store.get(key)) { done("이 힌트에 대한 의견을 보냈어요. 고마워요!"); return box; }
+  const send = async (label) => {
+    for (const b of box.querySelectorAll("button")) b.disabled = true;
+    const res = await api.feedback(r.request_id, player().player_id, level, label, r.model_version);
+    if (res.status === 200) { store.set(key, label); done("의견을 보냈어요. 힌트를 고치는 데 써요. 고마워요!"); return; }
+    for (const b of box.querySelectorAll("button")) b.disabled = false;
+    box.append(notice(errorText(res.status, res.body)));
+  };
+  box.append(el("p", { class: "muted small" }, "이 힌트는 어땠나요?"),
+    ...FEEDBACK_LABELS.map(([label, text]) => el("button", { type: "button", class: "secondary small", onclick: () => send(label) }, text)));
+  return box;
 }
 
 function resultView() {

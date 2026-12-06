@@ -55,7 +55,7 @@ def test_run_with_fake_model_builds_table():
     first = rows[0]
     assert first["attempts"][0]["leak"] and first["attempts"][1]["leak"] is None and first["source"] == "model"
     md = E.markdown(rows, E.estimate(cases, 1.0, 5.0), "fake-model", 1.0, 5.0)
-    assert md.count("| eval-") >= 21 and f"막힘 {first['attempts'][0]['leak']}" in md and "fake-model / hint-v2" in md
+    assert md.count("| eval-") >= 21 and f"막힘 {first['attempts'][0]['leak']}" in md and "fake-model / hint-v3" in md
     # 숨김 테스트 입력은 질문지에 들어가지 않는다 (숨김만 틀린 사례 포함)
     # (질문지는 실패한 공개 테스트를 "입력 {args JSON}" 형식으로 적는다: app/hint/handler.py build_prompt)
     hidden = {"입력 " + json.dumps(t["args"], ensure_ascii=False)

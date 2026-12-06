@@ -25,6 +25,7 @@
 | C25 | 접수 Lambda가 Progress PROFILE을 읽는다(GetItem, 키 속성만) — player_id 존재 확인 | 7장 접수 Lambda 권한 "problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution" | 남음 (2026-12-06 사람 승인 G11-2, 팀 반영 대기) |
 | C27 | 힌트 캐시 키에 문제 id·프롬프트 버전 추가, 서비스 전체 하루 상한 추가(개인 한도 다음에 확인) | 4.5 "순서: 하루 한도(30회) → … HintCache 조회(키: 정규화 해시 + 단계)" | 남음 (2026-12-06 사람 승인 G11-2·G11-3, 팀 반영 대기) |
 | C29 | 힌트 Lambda가 SSM 파라미터 1개(`/{스택}/hint-mode`, AI 끄기 스위치)를 읽는다 | 7장 힌트 Lambda 권한 "힌트 모델 1개, HintCache 읽기·쓰기, seeds/ S3 읽기" | 남음 (2026-12-06 작업 12 진행 승인, 팀 반영 대기) |
+| C32 | 피드백 Lambda 추가(7번째 역할, POST /feedback, 로그 쓰기만), EMF `HintFeedback` 차원 stage·label·prompt_version, 로그 필드 3개 추가 | 4.2 "함수 6개", 7장 "차원은 stage와 status만", 7장 로그 필드 10개 | 남음 (2026-12-07 사람 승인 G22-3·G22-4, 팀 반영 대기) |
 
 ## 항목
 
@@ -320,12 +321,21 @@
 | 이유 | 모바일 http 경고 해결(P3), "많아지면?"(P-4)의 작은 실증 — 캐시 적중 시 API Gateway·Lambda·S3를 거치지 않음. API Gateway 캐시는 켜 둔 시간만큼 고정비이고 https 문제는 못 풂. 새 릴리스 게시 뒤 `/stages/*` 무효화(`docs/release-v1.md`). 캐시된 상세 응답의 `request_id`는 300초 동안 같은 값(해롭지 않음). 시험 `tests/test_s14_cloudfront.py`, `test_w01` 기대값 변경(G14 시작 승인) |
 | 성격 | 명세 공백 채움 (구성 추가. 응답 형식·API는 그대로) — 제안 P3 적용 |
 
+### C32. 4.2 함수·7장 지표·로그 — 힌트 신고 (작업 22) ⚠
+
+| | |
+|---|---|
+| 원본 | 4.2 Lambda 6개(조회·접수·채점·힌트·기록·팩토리), 7장 "EMF 차원은 stage와 status만", 7장 로그 필드 10개 |
+| 바뀐 문장(제안) | 피드백 Lambda 추가: `POST /feedback {request_id, player_id, level, label, model_version?}` → 저장 없이 JSON 로그 한 줄 + EMF `HintFeedback`(값 1, 차원 묶음 [stage, label, prompt_version] 하나). 권한은 자기 로그 그룹 쓰기만, 128MB·3초. 로그 허용 필드에 `label`(helpful·leaked·irrelevant), `hint_level`(1·2), `hint_event`(first_hint·pass_after_hint, 기록 Lambda) 추가. player_id는 형식만 확인하고 남기지 않음 |
+| 이유 | "AI가 쓸모없는 힌트를 주면?", "사람이 힌트를 다 볼 수 없을 때 품질 관리는?"(12주차 고정 평가 집합·프롬프트 버전)에 화면·지표로 답한다. 기록 Lambda가 받으면 "기록 = 점수 저장" 역할에 다른 일이 섞여 새 함수로(G22-3). 지표 수는 라벨 3 × 버전 수(보낸 시간에만 과금, `docs/cost-estimate.md` 6절). 힌트 후 통과율은 지표를 늘리지 않게 로그 필드 + Logs Insights(`docs/queries.md` 5-3). CloudFront `/feedback` 경로 추가(`test_cf03` 기대값 변경, 사람 승인). 시험 `tests/test_s22_feedback.py` |
+| 성격 | **⚠ 지침과 다른 결정** (함수 추가, 지표 차원, 로그 필드) |
+
 ## 합계
 
-항목 32개 (C00 파일 권한 1 + 내용 31). 성격별(항목 하나가 둘 이상일 수 있음):
+항목 33개 (C00 파일 권한 1 + 내용 32). 성격별(항목 하나가 둘 이상일 수 있음):
 구현 설명 15 (C00·C03·C08·C09·C10·C12·C13·C14·C16·C17·C20·C22·C23·C24·C28),
 명세 공백 채움 16 (C01·C02·C05·C06·C07·C10·C15·C16·C19·C21·C24·C26·C27·C29·C30·C31),
-**⚠ 지침과 다른 결정 9항목** (C04·C11·C13·C18·C22·C24·C25·C27·C29. C04·C18은 같은 결정이라 결정으로는 8개: 접수 권한, model_version, 팩토리 Lambda 미배포, 공격 시나리오 CI 분담, EMF stage 차원 값, 접수 Progress 읽기, 힌트 캐시 키·한도 순서, 힌트 SSM 스위치 권한).
+**⚠ 지침과 다른 결정 10항목** (C04·C11·C13·C18·C22·C24·C25·C27·C29·C32. C04·C18은 같은 결정이라 결정으로는 9개: 접수 권한, model_version, 팩토리 Lambda 미배포, 공격 시나리오 CI 분담, EMF stage 차원 값, 접수 Progress 읽기, 힌트 캐시 키·한도 순서, 힌트 SSM 스위치 권한, 힌트 신고 함수·지표 차원·로그 필드).
 
 2026-11-28 이후 남은 지침과 다른 결정: **C04·C18(접수 권한), C22의 LLM 부분, C24(EMF stage 값)** — 결정 기준 3개.
 2026-12-06 추가(작업 11, 사람 승인): **C25(접수 Progress 읽기), C27(힌트 캐시 키·한도 순서)** — 팀이 plan.md 반영 여부를 정한다(제안 P5).

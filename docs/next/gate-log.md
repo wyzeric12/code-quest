@@ -61,3 +61,11 @@
 | 2026-12-07 | G15-3 | 승인 ①: 기록 화면에 복구 코드(player_id)+복사 버튼+공유 금지 안내, 시작 화면에 '복구 코드로 이어 하기'(GET /progress의 nickname으로 존재 확인) | app/web/app.js |
 | 2026-12-07 | G15-4 | 웹 게시(publish_web.sh cq-dev)+무효화 후 확인: 시크릿 창에서 복구 코드로 기록 2개 보임 | docs/evidence/m6-check.md |
 | 2026-12-07 | G15-5 | 커밋 승인(config.js 제외). push는 사람 | git log |
+| 2026-12-07 | G22-3 | ① 피드백 전용 Lambda 추가(권한: 자기 로그 그룹 쓰기만), plan-changes C32(C27은 이미 사용) | infra/template.yaml |
+| 2026-12-07 | G22-4 | 승인: HintFeedback 차원 label·prompt_version(plan 7장과 다름) → plan-changes 기록, 16번 비용표 지표 수 반영 | docs/plan-changes.md |
+| 2026-12-07 | G22 추가 | 승인: test_cf03 경로 순서 기대값에 /feedback 추가(캐시 끔·POST 허용), 다른 기대값 그대로 | tests/test_s14_cloudfront.py |
+| 2026-12-07 | G22 추가 | 승인: 로그 허용 필드 3개 추가(label·hint_level·hint_event, 정해진 값만) → plan-changes C32 | app/common/obs.py |
+| 2026-12-07 | G22-1 | 비교 실행(사람): v2 형식 단계만 1/10·2문장 2/10·누출 걸림 1(기본 힌트 1), v3 10/10·10/10·0, 비용 v2 $0.0115 v3 $0.0093 | docs/evidence/05-hint-compare.md |
+| 2026-12-07 | G22-2 | ① v3로 전환 승인(= hint-v2 기대값 시험 수정 승인). 캐시 비우기 불필요(B1), 이번 배포에 포함 | app/hint/handler.py |
+| 2026-12-07 | G22-2 보완 | v3 전환은 A·B 결정 사항 → 김민엽 확인은 나중에 받기로 함(사람 결정). 확인 전까지 전환은 사람 1명 승인 상태. eval-sum-even#1은 05-hint-compare.md '알려진 한계'에 기록 | docs/evidence/05-hint-compare.md |
+| 2026-12-07 | G22-5 | 3차 배포·웹 게시 완료(사람). 화면: 힌트 hint-v3 표시·1단계만·마크다운 없음, 신고 버튼 '의견을 보냈어요' 정상. config.js 되돌림. 실사용 힌트 1건 3문장·고칠 방법 거의 알려 줌 → 05-hint-compare.md 알려진 한계에 기록만(코드 수정 없음) | docs/evidence/05-hint-compare.md |

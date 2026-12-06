@@ -74,3 +74,8 @@ td a { font-family: inherit; }
 .hint { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 18px 14px; margin-top: 16px; }
 .hint-text { white-space: pre-wrap; }
 code.recovery { font-family: ui-monospace, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; user-select: all; }
+
+/* 힌트 신고 버튼 (보완 22) */
+.feedback { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.feedback p { margin: 0; flex-basis: 100%; }
+button.small { padding: 4px 10px; font-size: 0.9em; }

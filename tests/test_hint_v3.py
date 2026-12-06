@@ -1,5 +1,5 @@
 """hint-v3 프롬프트와 v2·v3 비교 평가 (plan 11장 "프롬프트 버전 비교", 작업 05 관찰). Bedrock 없음 (모의 모델).
-배포 기본은 hint-v2 그대로이고, v3는 make_handler(prompt_version=...)·eval_hints --prompts로만 쓴다."""
+배포 기본은 G22-2(2026-12-07) 승인으로 hint-v3. v2는 make_handler(prompt_version=...)·eval_hints --prompts로 비교할 때만 쓴다."""
 import json
 
 import app.hint.handler as H
@@ -15,10 +15,10 @@ def v3_handler(model):
     return H.make_handler({}, lambda p: REFERENCE, model, model_id="m", prompt_version="hint-v3")
 
 
-def test_v01_default_stays_v2():
-    assert H.PROMPT_VERSION == "hint-v2"
+def test_v01_default_is_v3():
+    assert H.PROMPT_VERSION == "hint-v3"
     r = H.make_handler({}, lambda p: REFERENCE, Model(GOOD), model_id="m")(event(BUGGY))
-    assert r["model_version"] == "m / hint-v2"
+    assert r["model_version"] == "m / hint-v3"
 
 
 def test_v02_v3_file_has_the_four_fixes_and_keeps_data_rule():

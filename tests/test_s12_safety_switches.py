@@ -136,7 +136,7 @@ def test_s12_ai_mode_unchanged():
     store, m = {}, Model()
     r = handler("ai", store, m)(hint_ev())
     assert (r["source"], r["error"], r["text"], m.calls) == ("model", None, GOOD, 1)
-    assert r["model_version"] == "label / hint-v2"
+    assert r["model_version"] == "label / hint-v3"
     assert any(k.startswith("quota#p-1#") for k in store) and any(k.startswith("quota#GLOBAL#") for k in store)
 
 

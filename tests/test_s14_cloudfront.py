@@ -48,18 +48,19 @@ def test_cf02_distribution_basics():
 
 def test_cf03_behavior_order_and_policies():
     order = [b["PathPattern"] for b in DIST["CacheBehaviors"]]
-    assert order == ["/stages/*", "/stages", "/players", "/submissions*", "/progress/*"]
+    # /feedback: 보완 22 힌트 신고 경로 추가 (2026-12-07 사람 승인, gate-log G22 추가)
+    assert order == ["/stages/*", "/stages", "/players", "/submissions*", "/progress/*", "/feedback"]
     b = behaviors()
     detail = b["/stages/*"]
     assert detail["TargetOriginId"] == "api" and detail["CachePolicyId"] == {"Ref": "StageDetailCachePolicy"}
     assert set(detail["AllowedMethods"]) == {"GET", "HEAD"} and "OriginRequestPolicyId" not in detail
-    for path in ("/stages", "/players", "/submissions*", "/progress/*"):
+    for path in ("/stages", "/players", "/submissions*", "/progress/*", "/feedback"):
         x = b[path]
         assert x["TargetOriginId"] == "api", path
         assert x["CachePolicyId"] == CACHING_DISABLED, path
         assert x["OriginRequestPolicyId"] == ALL_VIEWER_EXCEPT_HOST, path       # Host는 API Gateway 주소로
     assert set(b["/stages"]["AllowedMethods"]) == {"GET", "HEAD", "OPTIONS"}
-    for path in ("/players", "/submissions*", "/progress/*"):
+    for path in ("/players", "/submissions*", "/progress/*", "/feedback"):
         assert set(b[path]["AllowedMethods"]) == ALL_METHODS, path
 
 

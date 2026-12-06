@@ -43,6 +43,8 @@ FUNCTIONS = {
     "HintFunction": (256, 10, "HintRole", {"dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem",
                                            "s3:GetObject", "bedrock:InvokeModel", "ssm:GetParameter"}),
     "RecordFunction": (256, 5, "RecordRole", {"dynamodb:GetItem", "dynamodb:PutItem"}),
+    # 힌트 신고 (보완 22, G22-3 2026-12-07, plan-changes C32): 로그 쓰기만
+    "FeedbackFunction": (128, 3, "FeedbackRole", set()),
 }
 # AWS가 리소스 단위 제한을 지원하지 않아 Resource "*"를 허용하는 문장 (이유는 템플릿 주석)
 STAR_RESOURCE_OK = {"VpcNetworkInterfaces", "LogDelivery"}

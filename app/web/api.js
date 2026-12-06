@@ -33,4 +33,8 @@ export const api = {
     call("POST", "/submissions", { player_id: playerId, stage_id: stageId, code, options: { hint_level: hintLevel } }),
   submission: (requestId, playerId) => call("GET", `/submissions/${q(requestId)}?player_id=${q(playerId)}`),
   progress: (playerId) => call("GET", `/progress/${q(playerId)}`),
+  // 힌트 신고 (보완 22): 저장 없이 서버 로그·지표만
+  feedback: (requestId, playerId, level, label, modelVersion) =>
+    call("POST", "/feedback", { request_id: requestId, player_id: playerId, level, label,
+      ...(modelVersion ? { model_version: modelVersion } : {}) }),
 };

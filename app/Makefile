@@ -36,6 +36,10 @@ build-HintFunction:
 build-RecordFunction:
 	$(call pack,record,$(COMMON_AWS))
 
+# 피드백 함수: 로그·지표(obs)만 쓴다. 묶음은 다른 함수와 같은 공통 모듈(AWS 모듈은 import하지 않음)
+build-FeedbackFunction:
+	$(call pack,feedback,$(COMMON_AWS))
+
 # 팩토리 함수(오프라인): 저장소 맨 위 factory/의 생성·게이트 코드와 prompts/gen-v1.txt를 넣는다.
 # 채점 코드(app/grader)는 넣지 않는다 → 이 함수는 코드를 직접 실행할 수 없고, 게이트는 채점 Lambda를 호출한다.
 # 승인 스크립트(factory/approve.py)도 넣지 않는다 → approved로 바꾸는 코드가 묶음에 없다.

@@ -1,8 +1,10 @@
 """공통 로그·지표 (작업 08). 모든 Lambda가 같은 형식으로 남긴다.
 
-로그: JSON 한 줄. 필드는 docs/plan.md 7장의 10개만 (허용 목록). 그 밖의 키는 버린다 → 코드 원문이 실수로 넘어와도 남지 않는다.
+로그: JSON 한 줄. 필드는 docs/plan.md 7장의 10개 + 보완 22의 3개만 (허용 목록). 그 밖의 키는 버린다 → 코드 원문이 실수로 넘어와도 남지 않는다.
   timestamp, request_id, status, decided_by, model_version, problem_version, latency_ms, error_type, code_sha256, code_len
+  + label, hint_level, hint_event (힌트 신고·힌트 후 통과율, 정해진 값만. plan-changes C32, 2026-12-07 사람 승인)
 지표: CloudWatch EMF(Embedded Metric Format) 한 줄. 네임스페이스 CodeQuest. 차원은 stage·status만.
+  예외: 힌트 신고 지표 HintFeedback의 차원 stage·label·prompt_version (feedback_metric, plan-changes C32, G22-4).
   stage = 배포 단계(환경변수 STAGE: dev/prod). 문제 id를 차원으로 쓰지 않는다 (지표 수·비용 폭증 방지, docs/decisions-auto.md).
 
 로그·지표 기록이 실패해도 요청 처리는 계속한다 (관측 때문에 채점·응답이 깨지면 안 된다).
@@ -15,7 +17,8 @@ import sys
 import time
 
 LOG_FIELDS = ("timestamp", "request_id", "status", "decided_by", "model_version", "problem_version",
-              "latency_ms", "error_type", "code_sha256", "code_len")
+              "latency_ms", "error_type", "code_sha256", "code_len",
+              "label", "hint_level", "hint_event")
 NAMESPACE = "CodeQuest"
 DIMENSION_KEYS = ("stage", "status")
 _out = sys.stdout          # 시험에서 바꿔 끼울 수 있게
@@ -70,6 +73,24 @@ def metrics(values, status=None, request_id=None, units=None):
             "Namespace": NAMESPACE, "Dimensions": dims,
             "Metrics": [{"Name": k, "Unit": units.get(k, "Count")} for k in vals]}]},
         "stage": stage(), **({"status": status} if status else {}), **vals,
+    }
+    if request_id:
+        rec["request_id"] = request_id
+    _write(rec)
+    return rec
+
+
+FEEDBACK_DIMENSIONS = ("stage", "label", "prompt_version")
+
+
+def feedback_metric(label, prompt_version, request_id=None):
+    """힌트 신고 EMF 한 줄: HintFeedback = 1, 차원 묶음은 [stage, label, prompt_version] 하나만.
+    지표 수 = 라벨 3 × 프롬프트 버전 수 (보낸 시간에만 과금, docs/cost-estimate.md). 값은 호출하는 쪽이 검증한 것만 넘긴다."""
+    rec = {
+        "_aws": {"Timestamp": int(time.time() * 1000), "CloudWatchMetrics": [{
+            "Namespace": NAMESPACE, "Dimensions": [list(FEEDBACK_DIMENSIONS)],
+            "Metrics": [{"Name": "HintFeedback", "Unit": "Count"}]}]},
+        "stage": stage(), "label": label, "prompt_version": prompt_version, "HintFeedback": 1,
     }
     if request_id:
         rec["request_id"] = request_id

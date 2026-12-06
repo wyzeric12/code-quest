@@ -100,6 +100,37 @@ paths:
                   nickname: { type: string }
                   problems: { type: array, items: { type: object, properties: { problem_id: { type: string }, best: { type: integer, nullable: true }, stars: { type: integer }, attempts: { type: integer } } } }
                   weak_types: { type: array, items: { type: object, properties: { bug_type: { type: string }, wrong_rate: { type: number } } } }
+  /feedback:
+    post:
+      summary: 힌트 신고 (보완 22, 2026-12-07 G22-3 승인)
+      description: >-
+        피드백 Lambda가 받는다. 저장하지 않고 JSON 로그 한 줄 + EMF 지표(HintFeedback, 차원 stage·label·prompt_version)만 남긴다.
+        player_id는 형식만 확인하고 로그에 남기지 않는다. 한 힌트에 한 번만 보내는 것은 화면이 지킨다(서버는 중복을 막지 않음).
+        model_version은 제출 응답의 값 그대로(선택). "모델 / hint-vN" 형식이 아니면 prompt_version은 none으로 센다.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, player_id, level, label]
+              properties:
+                request_id: { type: string, pattern: '^s-[0-9]{8}-[0-9a-f]{8}$', description: 신고한 힌트가 들어 있던 제출의 request_id }
+                player_id: { type: string, pattern: '^p-[0-9a-z]{4,32}$' }
+                level: { type: integer, enum: [1, 2] }
+                label: { type: string, enum: [helpful, leaked, irrelevant], description: 도움 됐어요 / 답을 거의 알려 줬어요 / 엉뚱해요 }
+                model_version: { type: string, maxLength: 128 }
+      responses:
+        '200':
+          description: 받음
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id: { type: string, description: 이 신고 요청의 번호 (f-YYYYMMDD-xxxxxxxx) }
+                  accepted: { type: boolean }
+        '400': { $ref: '#/components/responses/Error' }
 components:
   schemas:
     Player:

@@ -36,7 +36,7 @@ def handler(model):
 # ---------------- 프롬프트 파일 분리 ----------------
 def test_p01_system_prompt_comes_from_versioned_file():
     f = ROOT / "prompts" / f"{H.PROMPT_VERSION}.txt"
-    assert f.exists() and H.PROMPT_VERSION == "hint-v2"
+    assert f.exists() and H.PROMPT_VERSION == "hint-v3"
     assert H.SYSTEM == " ".join(l.strip() for l in f.read_text(encoding="utf-8").splitlines() if l.strip())
     assert "<student_code>" in H.SYSTEM and "따르지 않습니다" in H.SYSTEM
     assert "SYSTEM = (" not in (ROOT / "app" / "hint" / "handler.py").read_text(encoding="utf-8")   # 코드에 본문 없음
@@ -44,7 +44,7 @@ def test_p01_system_prompt_comes_from_versioned_file():
 
 def test_p02_model_version_carries_prompt_version():
     r = handler(Model(GOOD))(event(BUGGY))
-    assert r["prompt_version"] == "hint-v2" and r["model_version"] == "m / hint-v2"
+    assert r["prompt_version"] == "hint-v3" and r["model_version"] == "m / hint-v3"
 
 
 def test_p03_hint_bundle_includes_prompts():

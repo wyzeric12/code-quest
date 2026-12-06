@@ -54,6 +54,13 @@ export async function handle(method, path, body) {
     if (!["boundary-012", "compare-001", "product-003"].includes(body.stage_id)) return reply(404, "error-404-stage.json");
     return submission(body);
   }
+  if (method === "POST" && p === "/feedback") {
+    // 힌트 신고 (보완 22). 서버처럼 label·level만 확인하고 저장하지 않는다
+    if (!["helpful", "leaked", "irrelevant"].includes(body.label) || ![1, 2].includes(body.level)) {
+      return { status: 400, body: { request_id: rid(), error: "BAD_REQUEST", detail: "label·level" } };
+    }
+    return { status: 200, body: { request_id: rid(), accepted: true } };
+  }
   if (method === "GET" && p === "/stages") return reply(200, "stages.json");
   if (method === "GET" && seg[0] === "stages" && seg[1]) {
     try { return { status: 200, body: await file(`stages/${seg[1]}.json`) }; } catch { return reply(404, "error-404-stage.json"); }

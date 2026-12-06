@@ -177,7 +177,7 @@ def test_h02_handler_quota_cache_and_model_id_from_env(aws):
     br = FakeBedrock()
     h = H.build(ddb, s3, br)
     outs = [h(hint_event()) for _ in range(31)]
-    assert outs[0]["source"] == "model" and outs[0]["text"] == GOOD and outs[0]["model_version"] == "test-model-id / hint-v2"
+    assert outs[0]["source"] == "model" and outs[0]["text"] == GOOD and outs[0]["model_version"] == "test-model-id / hint-v3"
     assert all(o["source"] == "cache" for o in outs[1:30]) and len(br.calls) == 1, [o["source"] for o in outs]
     assert outs[30]["error"] == "HINT_QUOTA" and outs[30]["text"] is None
     call = br.calls[0]

@@ -6,7 +6,7 @@
     "hint": 1480.0,
     "total": 1612.0
   },
-  "model_version": "global.anthropic.claude-haiku-4-5-20251001-v1:0 / hint-v2",
+  "model_version": "global.anthropic.claude-haiku-4-5-20251001-v1:0 / hint-v3",
   "passed": false,
   "status": "FAILED_TESTS",
   "tests": {

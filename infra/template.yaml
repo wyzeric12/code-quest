@@ -3,7 +3,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >-
-  코드 퀘스트 스택. Lambda 5개(조회·접수·채점·힌트·기록), Step Functions Express, REST API,
+  코드 퀘스트 스택. Lambda 6개(조회·접수·채점·힌트·기록·피드백), Step Functions Express, REST API,
   DynamoDB 4개, S3 버킷 1개, 채점용 격리 VPC(인터넷·NAT 없음). 권한은 docs/plan.md 7장 표를 따른다.
 
 Parameters:
@@ -263,6 +263,15 @@ Resources:
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
             CachedMethods: [GET, HEAD]
             Compress: true
+          # 힌트 신고 (보완 22). 캐시 안 함
+          - PathPattern: /feedback
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachedMethods: [GET, HEAD]
+            Compress: true
 
   BucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -404,6 +413,9 @@ Resources:
   RecordLogGroup:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-record", RetentionInDays: 14 }
+  FeedbackLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-feedback", RetentionInDays: 14 }
   FactoryLogGroup:
     Type: AWS::Logs::LogGroup
     Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-factory", RetentionInDays: 14 }
@@ -583,6 +595,23 @@ Resources:
                 Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem]
                 Resource: [!GetAtt SubmissionsTable.Arn, !GetAtt ProgressTable.Arn]
+
+  # 피드백 (보완 22, plan-changes C32): 힌트 신고를 로그·EMF 한 줄로만 남긴다. 테이블·S3·모델 권한 없음
+  FeedbackRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: feedback
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt FeedbackLogGroup.Arn
 
   # 팩토리 (plan 7장): seeds/ 읽기, problems/ 쓰기, Problems, 생성 모델, 채점 Lambda 호출. 학생 데이터(Submissions·Progress·
   # HintCache, submissions/)와 releases/(매니페스트는 승인 스크립트가 사람 자격 증명으로 만든다)는 주지 않는다.
@@ -786,6 +815,28 @@ Resources:
           SUBMISSIONS_TABLE: !Ref SubmissionsTable
           PROGRESS_TABLE: !Ref ProgressTable
 
+  # 힌트 신고 (보완 22, plan-changes C32). 저장 없이 JSON 로그 + EMF(HintFeedback, 차원 stage·label·prompt_version)
+  FeedbackFunction:
+    Type: AWS::Serverless::Function
+    Metadata: { BuildMethod: makefile }
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-feedback"
+      Handler: app.feedback.handler.lambda_handler
+      Role: !GetAtt FeedbackRole.Arn
+      MemorySize: 128
+      Timeout: 3
+      Environment:
+        Variables:
+          ALLOWED_ORIGIN: !GetAtt WebBucket.WebsiteURL     # CORS 허용 주소 = 웹사이트 주소 하나
+      Events:
+        Feedback:
+          Type: Api
+          Properties:
+            RestApiId: !Ref Api
+            Path: /feedback
+            Method: POST
+            RequestModel: { Model: FeedbackRequest, Required: true, ValidateBody: true }
+
   # 팩토리 (오프라인, plan 4.2). HTTP 경로 없음 — 사람이 python -m factory.generate --via-lambda로 부른다.
   # Bedrock을 불러야 해서 VPC 밖. 코드는 실행하지 않는다(게이트는 채점 Lambda 호출). 설정은 plan 4.2 표에 없음(—):
   # 생성 1회 + 변형 3개 × 채점 2회를 기다리므로 시간 제한을 넉넉히 (docs/decisions-auto.md f-4)
@@ -881,6 +932,16 @@ Resources:
           additionalProperties: false
           properties:
             nickname: { type: string, maxLength: 64 }
+        FeedbackRequest:
+          type: object
+          required: [request_id, player_id, level, label]
+          additionalProperties: false
+          properties:
+            request_id: { type: string, maxLength: 64 }
+            player_id: { type: string, maxLength: 64 }
+            level: { type: integer }
+            label: { type: string, enum: [helpful, leaked, irrelevant] }
+            model_version: { type: string, maxLength: 128 }
 
   # ------------------------------------------------------------------ 경보 (docs/plan.md 7장)
   # 알림: 경보 4개 → SNS 토픽 → (AlarmEmail이 있을 때) 이메일. OKActions는 넣지 않는다(메일 줄이기, 보완 12)

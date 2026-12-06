@@ -252,4 +252,4 @@ def test_h06_model_version_matches_plan_with_label(aws, monkeypatch):
             return {"output": {"message": {"content": [{"text": "반복이 어디서 멈추는지 보세요."}]}}, "usage": {}}
     from tests.test_aws_adapters import hint_event
     out = H.build(ddb, s3, Br())(hint_event())
-    assert out["model_version"] == "claude-haiku-4.5 / hint-v2"               # plan 4.5 원문 형식
+    assert out["model_version"] == "claude-haiku-4.5 / hint-v3"               # plan 4.5 원문 형식

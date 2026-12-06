@@ -13,7 +13,7 @@ import tokenize
 
 from app.common import obs
 
-PROMPT_VERSION = "hint-v2"          # prompts/{PROMPT_VERSION}.txt. 응답 model_version에 들어간다
+PROMPT_VERSION = "hint-v3"          # prompts/{PROMPT_VERSION}.txt. 응답 model_version에 들어간다
 DAILY_LIMIT = 30
 GLOBAL_DAILY_LIMIT = 1000           # 서비스 전체 하루 상한 기본값(G11-3). 운영은 환경변수 GLOBAL_DAILY_LIMIT(템플릿 파라미터)
 # 저장소에서는 맨 위 prompts/, Lambda 묶음에서는 /var/task/prompts/ (app/Makefile이 복사). 둘 다 app/의 한 단계 위.

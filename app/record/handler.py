@@ -29,6 +29,16 @@ def _new_progress(prev, ev, passed, now):
     return p, score
 
 
+def hint_event(prev, p, passed):
+    """힌트 후 통과율(q-15)을 로그로 세는 표시 (보완 22-3, plan-changes C32). 지표는 늘리지 않는다.
+    first_hint = 이 문제에서 처음 힌트를 받음(분모), pass_after_hint = 힌트를 받은 뒤 처음 통과(분자).
+    프롬프트 버전: first_hint 줄은 model_version에 있고, 통과 줄에는 힌트가 없어 배포 시간 구간으로 나눈다 (docs/queries.md)."""
+    before = (prev or {}).get("hint1", 0) + (prev or {}).get("hint2", 0)
+    if passed:
+        return "pass_after_hint" if before and (prev or {}).get("best") is None else None
+    return "first_hint" if not before and p["hint1"] + p["hint2"] else None
+
+
 def make_handler(store, now=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())):
     """store: MemoryRecordStore·DynamoRecordStore(adapters.py) 또는 시험용 {"Submissions":{}, "Progress":{}}."""
     if isinstance(store, dict):
@@ -43,10 +53,12 @@ def make_handler(store, now=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmt
     def handler(ev, context=None):
         t0 = time.perf_counter()
         r = _handle(ev)
+        event = r.pop("hint_event", None)
         r["ms"] = obs.elapsed_ms(t0)      # 기록 단계 지연. 접수 Lambda가 LatencyRecord 지표로 낸다 (작업 08-3과 같은 방식)
         obs.log(request_id=ev.get("request_id"), status=(ev.get("grade") or {}).get("status"),
                 problem_version=ev.get("problem_version"), model_version=(ev.get("hint") or {}).get("model_version"),
-                latency_ms=obs.elapsed_ms(t0), error_type="DUPLICATE" if r.get("duplicate") else None)
+                latency_ms=obs.elapsed_ms(t0), error_type="DUPLICATE" if r.get("duplicate") else None,
+                hint_event=event)
         return r
 
     def _handle(ev):
@@ -72,7 +84,8 @@ def make_handler(store, now=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmt
                     return replay(rid, ev)
             except ProgressConflict:
                 continue                       # 같은 학생·문제의 다른 제출이 먼저 저장됨: 다시 읽고 계산
-            return {"score": score, "stars": p["stars"], "attempts": p["attempts"]}
+            return {"score": score, "stars": p["stars"], "attempts": p["attempts"],
+                    "hint_event": hint_event(prev, p, passed)}
         raise ProgressConflict(f"{MAX_CONFLICT_RETRY}번 연속 충돌")   # Step Functions Retry가 다시 부른다
     return handler
 

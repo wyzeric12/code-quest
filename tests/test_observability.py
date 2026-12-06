@@ -89,7 +89,7 @@ def test_o02_one_request_traceable_across_steps(out):
     grader, hint, record, intake = logs
     assert grader["decided_by"] == "execution" and intake["decided_by"] == "execution"
     assert intake["code_len"] == len(WRONG) and grader["code_sha256"] == intake["code_sha256"] == hint["code_sha256"]
-    assert hint["model_version"] == "m / hint-v2" and intake["problem_version"] == "problems/v3"
+    assert hint["model_version"] == "m / hint-v3" and intake["problem_version"] == "problems/v3"
     assert all(isinstance(r["latency_ms"], (int, float)) for r in logs)
 
 
