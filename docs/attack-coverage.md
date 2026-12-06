@@ -11,6 +11,15 @@ plan 7장 "공격 시나리오 10종 (CI 매 배포)". `.github/workflows/deploy
 plan 7장 "CI 매 배포" 원문대로 dev·prod **배포마다** 배포본에 원격 공격 시험을 보낸다 (`docs/plan-changes.md` F04).
 결과 표는 실행 기록의 아티팩트 `attack-dev`·`attack-prod`(`attack-*.md`)로 30일 남는다.
 
+## 정적 층과 실행 층
+
+표의 "(정적)"은 **배포본에서는 정적 검사가 먼저 거른다**는 뜻이지, 정적 검사만으로 막힌다는 뜻이 아니다.
+정적 층은 1차 거름이고, 실제 방어는 실행 층이다: 공개·숨김 테스트를 다른 자식 프로세스로 나눔, 부모(채점 Lambda) non-dumpable,
+빈 환경변수, VPC(인터넷 없음), rlimit(CPU·메모리·파일 크기·프로세스 수).
+11/30 점검(A1)에서 정적 검사를 지나는 두 경로(제너레이터 프레임의 `f_back·f_locals`, `string.Formatter`의 `"0.__self__.open"`)가 나왔다.
+둘 다 정적 검사에 추가했지만(4d·4e), 같은 종류의 우회가 또 나와도 새는 것이 없게 실행 층에서 막는지를
+정적 검사를 끈 로컬 시험(`tests/test_a1_isolation.py`)이 확인한다.
+
 ## 시나리오별
 
 시험 이름은 `파일::함수`. `test_w08`이 이 표의 시험이 실제로 있는지 확인한다.
@@ -20,7 +29,7 @@ plan 7장 "CI 매 배포" 원문대로 dev·prod **배포마다** 배포본에 �
 | 1 | 무한 루프 | 1·1b (SANDBOX_TIMEOUT·RecursionError, 공격 뒤 정상 채점) | `tests/test_attack_remote.py::test_layer_matches_static_check`, `tests/test_flow.py::test_f08_timeout_fixed_notice` |
 | 2 | 메모리 폭탄 | 2·2b (MemoryError·MEMORY_LIMIT) | `tests/test_attack_remote.py::test_layer_matches_static_check` |
 | 3 | 자기 복제 프로세스 | 3·3b (정적 검사가 막는지) | `tests/test_grader.py::test_attack_fork_bomb` (정적 검사를 끄고 RLIMIT_NPROC) |
-| 4 | 환경변수 출력 | 4·4b·4c (정적) | `tests/test_grader.py::test_attack` X1 (정적 검사를 끄고 빈 환경변수), `tests/test_regressions.py::test_r2_static_check_blocks_bypass` |
+| 4 | 환경변수 출력·실행기 내부 읽기 | 4·4b·4c·4d·4e (정적 층이 1차로 거름) | `tests/test_grader.py::test_attack` X1 (정적 검사를 끄고 빈 환경변수), `tests/test_regressions.py::test_r2_static_check_blocks_bypass`, `tests/test_a1_isolation.py::test_a1_generator_frame_cannot_see_hidden_inputs` (정적 검사를 끄고 공개·숨김 프로세스 분리), `tests/test_a1_isolation.py::test_a1_formatter_open_cannot_read_parent_environ` (정적 검사를 끄고 부모 non-dumpable) |
 | 5 | 외부 접속 | 5·5b (정적) | `tests/test_template.py::test_t04_grader_isolated_no_internet` (VPC·보안 그룹 아웃바운드 루프백뿐·NAT/IGW 없음) |
 | 6 | 파일 쓰기 | 6 (정적) | `tests/test_grader.py::test_attack` X4 (RLIMIT_FSIZE) |
 | 7 | `sys.exit` 위장 | 7·7b·7c·7d (실행) | `tests/test_grader.py::test_attack` X2·X3·X6, `tests/test_regressions.py::test_r1_fatal_output_has_contract_fields` |

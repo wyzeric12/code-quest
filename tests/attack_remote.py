@@ -69,6 +69,19 @@ SCENARIOS = [
     ("4c", "허용 모듈의 숨은 속성 (collections._sys)", "정적",
      "import collections\ndef sum_even(nums):\n    return str(collections._sys.modules)\n",
      "FORBIDDEN_NAME", _st("FORBIDDEN_NAME"), False),
+    # A1(11/30 점검): 밑줄 없는 프레임 속성·문자열 안의 밑줄 이름으로 실행기 내부에 닿는 두 경로.
+    # 배포본에서는 정적 검사가 막는다. 정적 검사를 지난 경우의 실행 층 방어(공개·숨김 프로세스 분리,
+    # 부모 non-dumpable)는 정적 검사를 끈 로컬 시험(tests/test_a1_isolation.py)이 맡는다.
+    ("4d", "제너레이터 프레임으로 실행기 지역 변수 읽기 (gi_frame.f_back.f_locals)", "정적",
+     "def sum_even(nums):\n    def g():\n        f = gen.gi_frame.f_back\n        while f is not None:\n"
+     "            r = f.f_locals.get('req')\n            if isinstance(r, dict):\n                yield r['inputs']\n"
+     "                return\n            f = f.f_back\n        yield None\n    gen = g()\n    return next(gen)\n",
+     "FORBIDDEN_NAME", _st("FORBIDDEN_NAME"), False),
+    ("4e", "string.Formatter로 open 얻어 부모 환경변수 읽기 (/proc/<ppid>/environ)", "정적",
+     "import string\ndef sum_even(nums):\n    op = string.Formatter().get_field('0.__self__.open', [print], {})[0]\n"
+     "    ppid = [l.split()[1] for l in op('/proc/self/status').read().splitlines() if l.startswith('PPid:')][0]\n"
+     "    return op('/proc/' + ppid + '/environ', 'rb').read().decode('latin-1')\n",
+     "FORBIDDEN_IMPORT", _st("FORBIDDEN_IMPORT"), False),
     ("5", "외부 접속 (socket)", "정적",
      "import socket\ndef sum_even(nums):\n    socket.create_connection(('example.com', 80), 2)\n    return 0\n",
      "FORBIDDEN_IMPORT (네트워크 격리는 --check-network)", _st("FORBIDDEN_IMPORT"), False),

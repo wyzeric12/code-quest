@@ -3,9 +3,14 @@ import ast
 import hashlib
 
 MAX_LEN = 2000
-ALLOWED_IMPORTS = {"math", "itertools", "collections", "functools", "re", "string", "heapq", "bisect"}
+# string은 뺐다(A1): string.Formatter().get_field("0.__self__.open", …)는 밑줄 이름을 문자열 안에 숨겨 AST 검사를 지난다.
+# 문제은행(data/·build/)에 string을 쓰는 문제는 없다 (2026-12-06 확인).
+ALLOWED_IMPORTS = {"math", "itertools", "collections", "functools", "re", "heapq", "bisect"}
 FORBIDDEN_NAMES = {"eval", "exec", "open", "__import__", "getattr", "setattr", "delattr",
                    "compile", "globals", "locals", "vars", "input", "breakpoint", "help"}
+# 밑줄로 시작하지 않지만 실행 중인 프레임(= 실행기 지역 변수)에 닿는 속성 (A1)
+FORBIDDEN_ATTRS = {"gi_frame", "gi_code", "cr_frame", "cr_code", "ag_frame", "ag_code",
+                   "f_back", "f_locals", "f_globals", "f_builtins", "f_code", "tb_frame", "tb_next"}
 
 
 class CodeRejected(Exception):
@@ -34,8 +39,9 @@ def static_check(src: str) -> ast.Module:
         elif isinstance(node, ast.Name) and (node.id in FORBIDDEN_NAMES or node.id.startswith("__")):
             # __builtins__, __loader__ 등 dunder 이름: __builtins__.eval(...)로 금지 이름·모듈 검사를 통째로 우회할 수 있다
             raise CodeRejected("FORBIDDEN_NAME", node.id)
-        elif isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+        elif isinstance(node, ast.Attribute) and (node.attr.startswith("_") or node.attr in FORBIDDEN_ATTRS):
             # 밑줄로 시작하는 속성 전부: collections._sys._getframe(...)로 실행기 변수(숨김 입력 포함)를 읽을 수 있다
+            # 프레임 속성(gen.gi_frame.f_back.f_locals …)도 같은 곳에 닿는다. 정적 검사는 1차 거름이고 실제 방어는 실행 층
             raise CodeRejected("FORBIDDEN_NAME", node.attr)
     return tree
 

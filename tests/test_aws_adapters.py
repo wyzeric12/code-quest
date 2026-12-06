@@ -289,6 +289,12 @@ def stubbed_intake(aws, responses):
     return I.build(s3=s3, sfn=sfn, ddb=ddb), stub
 
 
+def make_profile(ddb, player="p-1"):
+    """POST /submissions는 PROFILE이 있는 player_id만 받는다(A2, 작업 11). 시험 준비용."""
+    ddb.put_item(TableName=A.TABLES["Progress"], Item={"player_id": {"S": player}, "sk": {"S": "PROFILE"},
+                                                       "nickname": {"S": "tester"}})
+
+
 def post_sub(h, stage="boundary-012", code=BUGGY):
     r = h({"resource": "/submissions", "httpMethod": "POST",
            "body": json.dumps({"player_id": "p-1", "stage_id": stage, "code": code})})
@@ -297,6 +303,7 @@ def post_sub(h, stage="boundary-012", code=BUGGY):
 
 def test_i01_submission_via_sync_execution(aws):
     ddb, s3 = aws
+    make_profile(ddb)
     h, stub = stubbed_intake(aws, ["SUCCEEDED"])
     seen = {}
     # Stubber는 응답을 미리 정해야 하므로, 실제 request_id를 넣은 출력은 호출 직전에 끼워 넣는다
@@ -320,6 +327,7 @@ def test_i01_submission_via_sync_execution(aws):
 
 
 def test_i02_not_in_manifest_404_and_failed_execution_502(aws):
+    make_profile(aws[0])
     h, stub = stubbed_intake(aws, ["FAILED"])
     c, b, _ = post_sub(h, stage="loop-003")                 # 문제 파일은 있지만 릴리스에 없음(미승인)
     assert c == 404 and b["error"] == "STAGE_NOT_FOUND", b

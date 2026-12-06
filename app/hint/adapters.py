@@ -17,18 +17,23 @@ class MemoryHintStore:
         self.d = d
 
     def take_quota(self, player_id, day, limit):
-        k = f"quota#{player_id}#{day}"
+        return self._take(f"quota#{player_id}#{day}", limit)
+
+    def take_global_quota(self, day, limit):
+        return self._take(f"quota#GLOBAL#{day}", limit)
+
+    def _take(self, k, limit):
         used = self.d.get(k, 0)
         if used >= limit:
             return False
         self.d[k] = used + 1
         return True
 
-    def get_hint(self, code_hash, level):
-        return self.d.get(f"hint#{code_hash}#{level}")
+    def get_hint(self, problem_id, prompt_version, code_hash, level):
+        return self.d.get(f"hint#{problem_id}#{prompt_version}#{code_hash}#{level}")
 
-    def put_hint(self, code_hash, level, item):
-        self.d[f"hint#{code_hash}#{level}"] = item
+    def put_hint(self, problem_id, prompt_version, code_hash, level, item):
+        self.d[f"hint#{problem_id}#{prompt_version}#{code_hash}#{level}"] = item
 
 
 class DynamoHintStore:
@@ -38,10 +43,17 @@ class DynamoHintStore:
         self.ddb, self.table, self.now = ddb, table, now
 
     def take_quota(self, player_id, day, limit):
+        return self._take(f"QUOTA#{player_id}#{day}", limit)
+
+    def take_global_quota(self, day, limit):
+        """서비스 전체 하루 상한(A2). player_id는 p-로 시작하므로 GLOBAL과 겹치지 않는다."""
+        return self._take(f"QUOTA#GLOBAL#{day}", limit)
+
+    def _take(self, pk, limit):
         # 읽고 비교하고 쓰는 대신 조건부 ADD 한 번: 동시에 여러 요청이 와도 한도를 넘지 않는다
         try:
             self.ddb.update_item(
-                TableName=self.table, Key={"pk": {"S": f"QUOTA#{player_id}#{day}"}},
+                TableName=self.table, Key={"pk": {"S": pk}},
                 UpdateExpression="ADD #c :one SET expires_at = if_not_exists(expires_at, :exp)",
                 ConditionExpression="attribute_not_exists(#c) OR #c < :limit",
                 ExpressionAttributeNames={"#c": "count"},
@@ -51,16 +63,22 @@ class DynamoHintStore:
         except self.ddb.exceptions.ConditionalCheckFailedException:
             return False
 
-    def get_hint(self, code_hash, level):
-        it = from_item(self.ddb.get_item(TableName=self.table,
-                                         Key={"pk": {"S": f"HINT#{code_hash}#{level}"}}).get("Item"))
+    @staticmethod
+    def _hint_key(problem_id, prompt_version, code_hash, level):
+        # 문제 id·프롬프트 버전을 넣는다(B1): 함수 이름이 같은 다른 문제에 같은 코드를 내도 섞이지 않고,
+        # 프롬프트를 바꾸면 새 키를 쓴다. 옛 키(HINT#{code_hash}#{level})는 TTL 7일로 자연 소멸
+        return f"HINT#{problem_id}#{prompt_version}#{code_hash}#{level}"
+
+    def get_hint(self, problem_id, prompt_version, code_hash, level):
+        it = from_item(self.ddb.get_item(TableName=self.table, Key={"pk": {"S": self._hint_key(
+            problem_id, prompt_version, code_hash, level)}}).get("Item"))
         if not it or it.get("expires_at", 0) < self.now():   # TTL 삭제는 늦을 수 있어 직접 확인
             return None
         return {"text": it["text"]}
 
-    def put_hint(self, code_hash, level, item):
+    def put_hint(self, problem_id, prompt_version, code_hash, level, item):
         self.ddb.put_item(TableName=self.table, Item=to_item({
-            "pk": f"HINT#{code_hash}#{level}", **item, "expires_at": int(self.now()) + HINT_TTL}))
+            "pk": self._hint_key(problem_id, prompt_version, code_hash, level), **item, "expires_at": int(self.now()) + HINT_TTL}))
 
 
 def s3_reference_loader(s3, bucket):

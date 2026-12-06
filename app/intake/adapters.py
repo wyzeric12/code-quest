@@ -1,7 +1,8 @@
 """접수 Lambda의 실제 저장소: S3(releases/ 매니페스트, problems/, submissions/), Step Functions, Progress PROFILE.
 실제로 부르는 AWS API:
   s3:GetObject(releases/{RELEASE_ID}/manifest.json, problems/*), s3:PutObject(submissions/*),
-  states:StartSyncExecution(상태 머신 1개), dynamodb:PutItem(Progress, PROFILE 항목만)
+  states:StartSyncExecution(상태 머신 1개), dynamodb:PutItem(Progress, PROFILE 항목만),
+  dynamodb:GetItem(Progress PROFILE, 키 속성만: player_id 존재 확인)
 """
 import json
 
@@ -60,3 +61,12 @@ def dynamo_profile_saver(ddb, progress_table):
         except ddb.exceptions.ConditionalCheckFailedException:
             return False
     return save
+
+
+def dynamo_profile_exists(ddb, progress_table):
+    """POST /submissions: player_id가 POST /players로 만든 것인지 (A2). 키 속성만 읽는다(IAM 조건과 같게)."""
+    def exists(player_id):
+        r = ddb.get_item(TableName=progress_table, Key={"player_id": {"S": player_id}, "sk": {"S": "PROFILE"}},
+                         ProjectionExpression="player_id")
+        return "Item" in r
+    return exists

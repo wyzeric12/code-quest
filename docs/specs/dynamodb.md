@@ -60,13 +60,15 @@
 
 | 속성 | 타입 | 설명 |
 |---|---|---|
-| `pk` (PK) | S | `HINT#{code_sha256}#{level}` 또는 `QUOTA#{player_id}#{yyyy-mm-dd}` |
+| `pk` (PK) | S | `HINT#{problem_id}#{prompt_version}#{code_sha256}#{level}`, `QUOTA#{player_id}#{yyyy-mm-dd}` 또는 `QUOTA#GLOBAL#{yyyy-mm-dd}` |
 | `text` | S | 힌트 (HINT 항목) |
 | `model_version` | S | |
 | `count` | N | 사용 횟수 (QUOTA 항목) |
 | `expires_at` | N | TTL 속성 (epoch 초). HINT 7일, QUOTA 2일 |
 
 - 하루 한도는 `player_id`별 30회. 원자적으로: `UpdateItem ADD count :1` + `ConditionExpression: attribute_not_exists(count) OR count < :limit`. 조건 실패면 `HINT_QUOTA`.
+- 서비스 전체 하루 상한: `QUOTA#GLOBAL#{yyyy-mm-dd}`, 같은 원자적 증가. 상한은 환경변수 `GLOBAL_DAILY_LIMIT`(템플릿 파라미터 `GlobalDailyHintLimit`, 기본 1,000). 넘으면 `HINT_QUOTA` + 힌트 Lambda 출력 `detail: "service"`. 확인 순서: 개인 30회 → 전체 상한 → 캐시 → Bedrock (개인 한도를 넘은 요청은 전체 카운터를 올리지 않는다). player_id는 `p-`로 시작해 `GLOBAL`과 겹치지 않는다. (2026-12-06, 작업 11 A2)
+- 힌트 캐시 키에 `problem_id`·`prompt_version`을 넣는다: 함수 이름이 같은 다른 문제에 같은 코드를 내도 섞이지 않고, 프롬프트를 바꾸면 새 키를 쓴다. 옛 키(`HINT#{code_sha256}#{level}`)는 TTL 7일로 자연 소멸. (2026-12-06, 작업 11 B1)
 - 누출 검사를 통과한 힌트만 저장한다.
 
 ## 확정된 결정 (2026-11-27)

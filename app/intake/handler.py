@@ -1,7 +1,7 @@
 """접수 Lambda. 역할은 하나: HTTP 요청(POST /submissions, POST /players)을 받아 검사하고,
 처리 흐름을 시작하고, 결과를 HTTP 응답으로 바꾼다.
 권한: S3 releases/·problems/ 읽기, S3 submissions/ 쓰기, states:StartSyncExecution (상태 머신 1개),
-      Progress 테이블 PutItem (POST /players의 PROFILE 항목만).
+      Progress 테이블 PutItem (POST /players의 PROFILE 항목만), GetItem (PROFILE 존재 확인, 키 속성만).
 채점·힌트·기록을 직접 하지 않는다.
 """
 import json
@@ -80,7 +80,9 @@ def _observe(event, resp, meta, t0):
     obs.metrics(values, status=status, request_id=body.get("request_id"), units=units)
 
 
-def make_handler(load_problem, save_code, start_sync, save_profile=None):
+def make_handler(load_problem, save_code, start_sync, save_profile=None, profile_exists=None):
+    """profile_exists(player_id) -> bool: 없는 player_id면 404 PLAYER_NOT_FOUND (A2: player_id를 바꿔 가며 힌트 한도를
+    피하지 못하게). 운영(build)에서는 항상 넘긴다. None은 이 확인을 다루지 않는 기존 단위 시험용."""
     def handler(event, context=None):
         t0, meta = time.perf_counter(), {}
         resp = _handle(event, meta)
@@ -109,6 +111,8 @@ def make_handler(load_problem, save_code, start_sync, save_profile=None):
             return _resp(400, {"request_id": rid, "error": "BAD_REQUEST", "detail": "player_id·stage_id·code는 문자열"})
         if type(level) is not int or level not in (1, 2):      # bool·실수·문자열 거부
             return _resp(400, {"request_id": rid, "error": "BAD_REQUEST", "detail": "hint_level은 1 또는 2"})
+        if profile_exists is not None and not profile_exists(player):
+            return _resp(404, {"request_id": rid, "error": "PLAYER_NOT_FOUND"})
         problem = load_problem(stage)
         if problem is None:
             return _resp(404, {"request_id": rid, "error": "STAGE_NOT_FOUND"})
@@ -147,12 +151,15 @@ def make_handler(load_problem, save_code, start_sync, save_profile=None):
 
 def build(s3=None, sfn=None, ddb=None):
     from app.common.aws import client, env
-    from app.intake.adapters import dynamo_profile_saver, s3_code_saver, s3_problem_loader, sfn_starter
+    from app.intake.adapters import (dynamo_profile_exists, dynamo_profile_saver, s3_code_saver, s3_problem_loader,
+                                     sfn_starter)
     s3 = s3 or client("s3")
+    ddb = ddb or client("dynamodb")
     bucket = env("BUCKET")
     return make_handler(s3_problem_loader(s3, bucket, env("RELEASE_ID")), s3_code_saver(s3, bucket),
                         sfn_starter(sfn or client("stepfunctions"), env("STATE_MACHINE_ARN")),
-                        dynamo_profile_saver(ddb or client("dynamodb"), env("PROGRESS_TABLE")))
+                        dynamo_profile_saver(ddb, env("PROGRESS_TABLE")),
+                        dynamo_profile_exists(ddb, env("PROGRESS_TABLE")))
 
 
 _handler = None

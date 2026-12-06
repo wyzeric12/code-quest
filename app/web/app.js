@@ -8,10 +8,11 @@ export const ERROR_MESSAGES = {
   BAD_REQUEST: "요청 형식이 올바르지 않아요. 새로고침 후 다시 시도해 주세요.",
   INVALID_NICKNAME: "닉네임은 2~12자의 한글·영문·숫자·밑줄(_)만 쓸 수 있어요.",
   STAGE_NOT_FOUND: "문제를 찾을 수 없어요. 목록에서 다시 골라 주세요.",
+  PLAYER_NOT_FOUND: "저장된 닉네임 정보를 서버에서 찾을 수 없어요. 닉네임을 다시 만들어 주세요.",
   NOT_FOUND: "기록을 찾을 수 없어요. 내가 제출한 기록만 볼 수 있어요.",
   CODE_TOO_LONG: "코드가 너무 길어요 (2,000자 이하).",
   SYNTAX_ERROR: "문법 오류가 있어요. 실행 전에 막혔어요.",
-  FORBIDDEN_IMPORT: "쓸 수 없는 모듈을 import했어요. math, itertools, collections, functools, re, string, heapq, bisect만 쓸 수 있어요.",
+  FORBIDDEN_IMPORT: "쓸 수 없는 모듈을 import했어요. math, itertools, collections, functools, re, heapq, bisect만 쓸 수 있어요.",
   FORBIDDEN_NAME: "쓸 수 없는 이름이 있어요 (eval, exec, open, 밑줄로 시작하는 이름 등).",
   FUNCTION_NOT_FOUND: "문제에서 요구한 함수 이름이나 인자 개수가 달라요.",
   RATE_LIMITED: "요청이 너무 많아요. 잠시 후 다시 제출해 주세요.",
@@ -46,6 +47,13 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* 무시 */ } },
 };
 const player = () => store.get("cq.player");
+// 서버에 없는 player_id(PLAYER_NOT_FOUND): 저장된 정보를 지우고 시작 화면에서 안내한다. 기록도 그 player_id의 것이라 같이 지운다
+function forgetPlayer() {
+  store.del("cq.player");
+  store.del("cq.history");
+  try { sessionStorage.setItem("cq.notice", "PLAYER_NOT_FOUND"); } catch { /* 무시 */ }
+  location.hash = "#/start";
+}
 const HISTORY_MAX = 50;
 function remember(result, stageId) {
   const h = store.get("cq.history", []).filter((x) => x.request_id !== result.request_id);
@@ -75,6 +83,8 @@ function table(head, rows) {
     el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c) => el("td", {}, c)))))));
 }
 const fmt = (v) => (v === undefined ? "-" : JSON.stringify(v));
+// 채점기가 긴 실제값을 잘라 보냄(actual_truncated): actual은 이미 앞 200자 문자열이라 그대로 보여 준다
+const actualText = (f) => (f.actual_truncated ? `${f.actual} (길어서 앞 200자만 보여요)` : fmt(f.actual));
 const argsText = (args) => (args || []).map((a) => JSON.stringify(a)).join(", ");
 
 function nav(active) {
@@ -107,6 +117,9 @@ async function makeEditor(parent, doc) {
 function startView() {
   const input = el("input", { id: "nick", maxlength: "12", autocomplete: "nickname", placeholder: "예: 코드왕_7", required: true });
   const msg = el("div");
+  let why = null;
+  try { why = sessionStorage.getItem("cq.notice"); sessionStorage.removeItem("cq.notice"); } catch { /* 무시 */ }
+  if (why && ERROR_MESSAGES[why]) msg.append(notice(ERROR_MESSAGES[why], "warn"));
   const form = el("form", { class: "card narrow", onsubmit: async (e) => {
     e.preventDefault();
     const btn = form.querySelector("button");
@@ -185,6 +198,8 @@ async function stageView(id) {
       remember(res.body, s.problem_id);
       sessionStore({ result: res.body, stageId: s.problem_id, code, level: 1 });
       location.hash = "#/result";
+    } else if (res.body && res.body.error === "PLAYER_NOT_FOUND") {
+      forgetPlayer();
     } else {
       const d = res.body && res.body.detail;
       msg.replaceChildren(notice(errorText(res.status, res.body) + (d ? ` (${d})` : "")));
@@ -210,7 +225,7 @@ function resultBlock(r, { live = false, onHint2 = null, level = 1 } = {}) {
   if (r.status === "MEMORY_LIMIT") parts.push(notice("메모리를 너무 많이 썼어요.", "warn"));
   if ((r.failed_public || []).length) {
     parts.push(el("h3", {}, "틀린 공개 테스트"),
-      table(["입력", "기대값", "실제"], r.failed_public.map((f) => [argsText(f.args), fmt(f.expected), f.error ? `오류: ${f.error}` : fmt(f.actual)])));
+      table(["입력", "기대값", "실제"], r.failed_public.map((f) => [argsText(f.args), fmt(f.expected), f.error ? `오류: ${f.error}` : actualText(f)])));
   } else if (!passed && hidden.total && hidden.passed < hidden.total) {
     parts.push(notice("공개 테스트는 모두 통과했지만 숨김 테스트 일부가 틀렸어요. 경계값이나 특이한 입력을 생각해 보세요.", "info"));
   }
@@ -239,6 +254,8 @@ function resultView() {
       remember(res.body, last.stageId);
       sessionStore({ ...last, result: res.body, level: 2 });
       resultView();
+    } else if (res.body && res.body.error === "PLAYER_NOT_FOUND") {
+      forgetPlayer();
     } else {
       b.disabled = false;
       b.textContent = "2단계 보기";

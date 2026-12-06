@@ -17,3 +17,9 @@
 | 2026-12-06 | G10 결정 | submit-hint 문제: --hint-stage 추가(기본 handmade-901-1, wrong_operator). 기본 힌트 캐시: plan-changes 제안 P4로만 기록(코드 변경 없음) | tests/load_test.py, docs/plan-changes.md |
 | 2026-12-06 | G10-2 보완 | submit-hint 재측정(handmade-901-1, 05:29~05:30 UTC): 2xx 20, 429 0, 힌트 첫 건 1757ms(모델) 나머지 p50 12ms(캐시 적중). 최대 7402ms = 첫 건 콜드 스타트 추정. baseline 절 완료 | docs/evidence/load-test.md |
 | 2026-12-06 | G10-4 | 커밋 승인(파일 9개, jsonl 포함 약 400KB). push는 사람 | git log |
+| 2026-12-06 | G11-1 | 묻지 않음: 문제은행(data/·build/)에 string 사용 문제 없음 → ALLOWED_IMPORTS에서 string 제거 | app/common/codecheck.py |
+| 2026-12-06 | G11-2 | 승인: openapi 404 PLAYER_NOT_FOUND·actual_truncated·actual_len, dynamodb.md 힌트 캐시 키(problem_id·prompt_version)·QUOTA#GLOBAL, 접수 Lambda Progress GetItem, plan-changes C25·C26 | docs/specs/, infra/template.yaml |
+| 2026-12-06 | G11-3 | 서비스 전체 하루 힌트 상한 1,000회 (GlobalDailyHintLimit 기본값) | infra/template.yaml |
+| 2026-12-06 | G11-4 | 승인: tests/test_template.py FUNCTIONS의 IntakeFunction에 dynamodb:GetItem 추가(G11-2 권한 반영, 다른 기대값 그대로). HINT# 키를 확인하는 기존 시험은 없어 캐시 키 쪽 기대값 변경 없음 | tests/test_template.py |
+| 2026-12-06 | G11 결정 | 힌트 한도 순서: 지시서(전체→개인)와 달리 개인 30회 → 전체 상한 (player_id 하나로 전체 상한을 소진하는 것을 막음). plan-changes에 기록 | app/hint/handler.py |
+| 2026-12-06 | G11 추가 | 작업 중 발견: 정적 검사 우회 시 숨김 묶음이 /tmp에 남긴 파일(이름 포함)을 다음 요청의 공개 묶음이 읽음(로컬 재현). 결정: 자식마다 /tmp 새 항목 지우기(Lambda에서만) + 자식 프로세스 그룹 종료 | app/grader/handler.py, docs/evidence/a1-a3.md |

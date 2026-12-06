@@ -1,5 +1,5 @@
 """힌트 Lambda. 역할은 하나: 오답 정보를 받아 정답이 새지 않은 힌트 한 개를 돌려준다.
-권한: Bedrock 모델 1개 호출, HintCache 테이블(캐시 + 하루 한도 카운터), S3 seeds/ 읽기(참고 정답).
+권한: Bedrock 모델 1개 호출, HintCache 테이블(캐시 + 하루 한도 카운터: player_id별·서비스 전체), S3 seeds/ 읽기(참고 정답).
 """
 import difflib
 import io
@@ -14,6 +14,7 @@ from app.common import obs
 
 PROMPT_VERSION = "hint-v2"          # prompts/{PROMPT_VERSION}.txt. 응답 model_version에 들어간다
 DAILY_LIMIT = 30
+GLOBAL_DAILY_LIMIT = 1000           # 서비스 전체 하루 상한 기본값(G11-3). 운영은 환경변수 GLOBAL_DAILY_LIMIT(템플릿 파라미터)
 # 저장소에서는 맨 위 prompts/, Lambda 묶음에서는 /var/task/prompts/ (app/Makefile이 복사). 둘 다 app/의 한 단계 위.
 PROMPTS_DIR = pathlib.Path(__file__).resolve().parents[2] / "prompts"
 
@@ -127,7 +128,8 @@ def build_prompt(ev, reference_src):
 
 
 def make_handler(store, load_reference, call_model, model_id=None, model_label=None,
-                 today=lambda: time.strftime("%Y-%m-%d"), prompt_version=PROMPT_VERSION):
+                 today=lambda: time.strftime("%Y-%m-%d"), prompt_version=PROMPT_VERSION,
+                 global_limit=GLOBAL_DAILY_LIMIT):
     """store: MemoryHintStore·DynamoHintStore(adapters.py) 또는 시험용 dict.
     model_id는 lambda_handler가 환경변수 HINT_MODEL_ID에서 받아 넘긴다 (코드에 모델 ID를 두지 않는다).
     prompt_version: 프롬프트 비교 평가(tests/eval_hints.py --prompts)용. 배포(build)는 항상 기본 PROMPT_VERSION.
@@ -167,9 +169,15 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
     def _handle(ev):
         t0 = time.perf_counter()
         base = {"prompt_version": prompt_version, "model_version": f"{label} / {prompt_version}"}
-        if not store.take_quota(ev["player_id"], today(), DAILY_LIMIT):
+        # 한도 순서: 개인 30회 → 서비스 전체 → 캐시 → Bedrock.
+        # 개인 한도를 먼저 보면, 한도를 다 쓴 player_id 하나가 계속 보내도 전체 카운터가 오르지 않는다(G11 결정).
+        day = today()
+        if not store.take_quota(ev["player_id"], day, DAILY_LIMIT):
             return {**base, "text": None, "source": "none", "error": "HINT_QUOTA"}
-        cached = store.get_hint(ev["code_hash"], ev["level"])
+        if not store.take_global_quota(day, global_limit):
+            return {**base, "text": None, "source": "none", "error": "HINT_QUOTA", "detail": "service"}
+        ck = (ev["problem"]["problem_id"], prompt_version, ev["code_hash"], ev["level"])   # 캐시 키(B1)
+        cached = store.get_hint(*ck)
         if cached:
             return {**base, **cached, "source": "cache", "error": None,
                     "ms": round((time.perf_counter() - t0) * 1000, 1)}
@@ -185,7 +193,7 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
                     total[k] = total.get(k, 0) + v
             why = leak_check(text, ref, p["buggy_code"], p["bug"]["line"]) or system_prompt_leak(text, system)
             if why is None:
-                store.put_hint(ev["code_hash"], ev["level"], {"text": text})   # 누출 검사를 통과한 힌트만 캐시
+                store.put_hint(*ck, {"text": text})   # 누출 검사를 통과한 힌트만 캐시
                 return {**base, "text": text, "source": "model", "error": None, "leak_blocked": blocked,
                         "usage": total, "ms": round((time.perf_counter() - t0) * 1000, 1)}
             blocked.append(why)
@@ -204,7 +212,8 @@ def build(ddb=None, s3=None, bedrock=None):
         DynamoHintStore(ddb or client("dynamodb"), env("HINT_CACHE_TABLE")),
         s3_reference_loader(s3 or client("s3"), env("BUCKET")),
         bedrock_model(bedrock or client("bedrock-runtime")),
-        model_id=model_id, model_label=os.environ.get("HINT_MODEL_LABEL") or model_id)
+        model_id=model_id, model_label=os.environ.get("HINT_MODEL_LABEL") or model_id,
+        global_limit=int(os.environ.get("GLOBAL_DAILY_LIMIT") or GLOBAL_DAILY_LIMIT))
 
 
 _handler = None

@@ -22,6 +22,8 @@
 | C13 | 팩토리 Lambda를 배포하지 않고 로컬 스크립트로만 | 4.2 "함수 6개 (…팩토리)", 오프라인 흐름 "[팩토리 Lambda] --invoke--> [채점 Lambda: 검증 게이트]" | **지침대로 수정됨** (F03) |
 | C22 | 공격 시나리오 1~7은 dev 배포본에만 보내고 prod 배포본에는 보내지 않음. LLM01·LLM07·LLM10은 배포본이 아니라 pytest(모의 모델)로 | 7장 "공격 시나리오 10종 (CI 매 배포)" | prod 부분 **지침대로 수정됨** (F04). LLM 3종을 모의 pytest로 하는 부분은 남음 |
 | C24 | EMF 차원 `stage`의 값을 문제(스테이지)가 아니라 배포 단계(dev/prod)로 | 7장 "차원은 stage와 status만" (이 서비스에서 stage는 문제를 뜻함: `stage_id`, `GET /stages`) | 남음 |
+| C25 | 접수 Lambda가 Progress PROFILE을 읽는다(GetItem, 키 속성만) — player_id 존재 확인 | 7장 접수 Lambda 권한 "problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution" | 남음 (2026-12-06 사람 승인 G11-2, 팀 반영 대기) |
+| C27 | 힌트 캐시 키에 문제 id·프롬프트 버전 추가, 서비스 전체 하루 상한 추가(개인 한도 다음에 확인) | 4.5 "순서: 하루 한도(30회) → … HintCache 조회(키: 정규화 해시 + 단계)" | 남음 (2026-12-06 사람 승인 G11-2·G11-3, 팀 반영 대기) |
 
 ## 항목
 
@@ -254,14 +256,51 @@
 | 이유 | 작업 08, 커밋 `2c2c282`, D 08-1·08-3 |
 | 성격 | 구현 설명 + **⚠ 지침과 다른 결정**(해석) 1건: "차원 값 stage = 배포 단계"(D 08-1). 이 서비스에서 stage는 문제를 뜻하므로 원본 의도는 문제별 지표였을 수 있다. 비용(사용자 지표 수) 때문에 배포 단계로 정함. "제출 지표는 접수 Lambda가 낸다"(D 08-3)는 명세 공백 채움 |
 
+### C25. 7장 — 접수 Lambda의 Progress 읽기 (작업 11 A2) ⚠
+
+| | |
+|---|---|
+| 원본 | 7장 표 "접수 Lambda \| problems/ S3 읽기, submissions/ S3 쓰기, 상태 머신 1개 StartSyncExecution \| 테이블 쓰기, 다른 Lambda 직접 호출, Bedrock" |
+| 바뀐 문장(제안) | 접수 Lambda 권한에 "Progress PROFILE 존재 확인(GetItem, 키 속성 `player_id`·`sk`만, `dynamodb:Attributes`·`dynamodb:Select` 조건)" 추가 |
+| 이유 | 11/30 점검 A2: player_id를 검증하지 않아 요청마다 player_id를 바꾸면 player_id별 하루 30회 힌트 한도가 무력. 없는 player_id는 404 PLAYER_NOT_FOUND (C26). "주지 않는 것: 테이블 쓰기"와는 충돌 없음(읽기만). 템플릿 `IntakeRole` Sid `CheckProfileExists`, 시험 `tests/test_a2_player_and_global.py`, `test_t03` 기대값에 `dynamodb:GetItem` 추가(G11-4 승인) |
+| 성격 | **⚠ 지침과 다른 결정** (권한 추가, 2026-12-06 사람 승인 G11-2). 제출마다 DynamoDB 읽기 1회(몇 ms) 추가 |
+
+### C26. 5장 API 표 — POST /submissions 응답 (작업 11 A2·A3)
+
+| | |
+|---|---|
+| 원본 | 5장 "POST /submissions … 400 …, 404 STAGE_NOT_FOUND, 429 RATE_LIMITED, 200+SANDBOX_TIMEOUT·HINT_QUOTA·AI_UNAVAILABLE, 502 RUNNER_ERROR" |
+| 바뀐 문장(제안) | 404에 `PLAYER_NOT_FOUND` 추가. 실패한 공개 테스트의 `actual`은 JSON 길이 200자를 넘으면 `repr` 앞 200자 + "…"로 자르고 `actual_truncated: true`, `actual_len`(원래 길이)을 붙인다 |
+| 이유 | A2(위 C25). A3: 실제값 길이 제한이 없어 40만 자를 반환하면 채점 출력이 약 80만 바이트 → Step Functions 상태 데이터 256KiB 초과 → 502, 힌트 질문지 비용 증가. `docs/specs/openapi.yaml` 반영(G11-2), 시험 `tests/test_a3_large_return.py` |
+| 성격 | 명세 공백 채움 (응답 코드·필드 추가, 기존 응답과 충돌 없음) |
+
+### C27. 4.5 — 힌트 캐시 키와 한도 순서 (작업 11 A2·B1) ⚠
+
+| | |
+|---|---|
+| 원본 | 4.5 "순서: 하루 한도(30회) → 넘으면 `HINT_QUOTA` → HintCache 조회(키: 정규화 해시 + 단계) → …" |
+| 바뀐 문장(제안) | "순서: 하루 한도(player_id별 30회) → 서비스 전체 하루 상한(`GLOBAL_DAILY_LIMIT`, 기본 1,000) → 넘으면 `HINT_QUOTA` → HintCache 조회(키: 문제 id + 프롬프트 버전 + 정규화 해시 + 단계) → …" |
+| 이유 | B1: 키에 문제 id가 없어 함수 이름이 같은 다른 문제(mbpp-554·629 `Split`)에 같은 코드를 내면 다른 문제의 힌트가 나감, 프롬프트를 바꾸면 캐시를 비워야 함. A2: player_id를 새로 만들어 개인 한도를 피해도 하루 비용 상한(약 $1)이 있게. 작업 11 지시서는 "전체 → 개인" 순서였으나 개인 한도를 넘은 요청이 전체 카운터를 올리면 player_id 하나로 전체 상한을 소진할 수 있어 **개인 → 전체**로 함(사람 결정 2026-12-06). `docs/specs/dynamodb.md` 반영(G11-2), 시험 `tests/test_b1_cache_key.py`·`tests/test_a2_player_and_global.py` |
+| 성격 | **⚠ 지침과 다른 결정** (캐시 키 구성, 2026-12-06 사람 승인 G11-2·G11-3). 상한 추가는 명세 공백 채움 |
+
+### C28. 4.4 채점 — 자식 실행을 공개·숨김 두 번으로 (작업 11 A1)
+
+| | |
+|---|---|
+| 원본 | 4.4 표 "자식 실행 \| `python -I -S harness.py`, 환경변수 비움, CPU 2초·메모리 256MB·…, 새 세션" |
+| 바뀐 문장(제안) | 같은 자식 실행을 **공개 테스트 묶음 1번 + 숨김 테스트 묶음 1번**으로 나눈다(벽시계 한도 5초는 둘이 나눠 씀, rlimit는 프로세스마다). 부모(채점 Lambda)는 콜드 스타트에서 non-dumpable(`prctl(PR_SET_DUMPABLE, 0)`). 자식이 끝나면 프로세스 그룹을 종료하고, Lambda에서는 자식이 `/tmp`에 새로 만든 항목을 지운다(요청 사이 파일로 숨김 입력을 넘기지 못하게, 2026-12-06 사람 결정). 정적 검사에 프레임 속성 금지, 허용 모듈에서 `string` 제외 |
+| 이유 | 11/30 점검 A1: 제너레이터 프레임(`gi_frame.f_back.f_locals`)·`string.Formatter().get_field("0.__self__.open")`가 정적 검사를 지나 실행기의 숨김 테스트 입력과 부모 `/proc/<pid>/environ`(Lambda 임시 자격 증명)에 닿음. 응답 `ms.run_public`·`ms.run_hidden`, `runner_version` grader-v3. 로컬 채점 지연 p50 약 26 → 50ms (`docs/evidence/a1-a3.md`) |
+| 성격 | 구현 설명 (격리 방식은 원본 문장 그대로, 실행 횟수만 늘림) |
+
 ## 합계
 
-항목 25개 (C00 파일 권한 1 + 내용 24). 성격별(항목 하나가 둘 이상일 수 있음):
-구현 설명 14 (C00·C03·C08·C09·C10·C12·C13·C14·C16·C17·C20·C22·C23·C24),
-명세 공백 채움 11 (C01·C02·C05·C06·C07·C10·C15·C16·C19·C21·C24),
-**⚠ 지침과 다른 결정 6항목** (C04·C11·C13·C18·C22·C24. C04·C18은 같은 결정이라 결정으로는 5개: 접수 권한, model_version, 팩토리 Lambda 미배포, 공격 시나리오 CI 분담, EMF stage 차원 값).
+항목 29개 (C00 파일 권한 1 + 내용 28). 성격별(항목 하나가 둘 이상일 수 있음):
+구현 설명 15 (C00·C03·C08·C09·C10·C12·C13·C14·C16·C17·C20·C22·C23·C24·C28),
+명세 공백 채움 13 (C01·C02·C05·C06·C07·C10·C15·C16·C19·C21·C24·C26·C27),
+**⚠ 지침과 다른 결정 8항목** (C04·C11·C13·C18·C22·C24·C25·C27. C04·C18은 같은 결정이라 결정으로는 7개: 접수 권한, model_version, 팩토리 Lambda 미배포, 공격 시나리오 CI 분담, EMF stage 차원 값, 접수 Progress 읽기, 힌트 캐시 키·한도 순서).
 
 2026-11-28 이후 남은 지침과 다른 결정: **C04·C18(접수 권한), C22의 LLM 부분, C24(EMF stage 값)** — 결정 기준 3개.
+2026-12-06 추가(작업 11, 사람 승인): **C25(접수 Progress 읽기), C27(힌트 캐시 키·한도 순서)** — 팀이 plan.md 반영 여부를 정한다(제안 P5).
 
 ## plan.md 밖의 변경과 지침의 관계 (2026-11-28 이후)
 
@@ -361,3 +400,4 @@ plan.md는 원본 그대로 두고, 코드·템플릿·워크플로를 바꾼 �
 | P2 | 2026-11-28 | CLAUDE.md·AGENTS.md 작업 방식 5번("설계가 바뀌었으면 `docs/plan.md`나 `docs/specs/`도 같이 고치고")을 "`docs/plan-changes.md`에 제안으로 적고"로 바꾼다 | `docs/decisions-auto.md` 맨 위 규칙(plan.md 수정 금지)과 충돌 | **해결됨** (2026-11-28 사람 결정, F05) |
 | P3 | 2026-11-28 | 웹 화면을 HTTPS로 내보내야 하면(보고서·심사 요구 등) CloudFront + OAC로 바꾸고 웹 버킷을 다시 공개 차단 | S3 웹사이트 엔드포인트는 HTTP만 (W03) | 팀 결정 대기 (지금은 사람 결정대로 웹사이트 엔드포인트) |
 | P4 | 2026-12-06 | 힌트 Lambda가 누출 검사 2회 차단 뒤 내보내는 **기본 힌트(fallback)도 캐시**한다 — 같은 키(`code_hash`·단계)에 `source: fallback`으로, 모델 힌트보다 짧은 TTL(예: 1일)로 저장해 프롬프트·누출 규칙을 고치면 다시 모델을 시도하게 한다. 구현은 힌트 담당(A)·팀이 정한다 | 지금은 누출 검사를 통과한 모델 힌트만 캐시(`app/hint/handler.py` `put_hint`)라, 모델이 계속 정답을 인용하는 문제에서는 같은 오답이 올 때마다 Bedrock을 2번 다시 부르고 학생은 같은 기본 힌트를 받는다. 10번 부하 시험 submit-hint(mbpp-102-2, wrong_variable): 20건 모두 fallback, `LeakBlocked_REFERENCE_OVERLAP` 40, Bedrock 40회 ≈ $0.048 (캐시였다면 2회). 같은 모양의 wrong_variable 문제 r2에 8개 (`docs/evidence/load-test.md` baseline 다시 실행 절) | 팀 결정 대기 |
+| P5 | 2026-12-06 | C25·C26·C27·C28(작업 11 보안·비용 결함 수정)을 plan.md 4.4·4.5·5장·7장에 반영한다 | 사람 승인(G11-2·G11-3)으로 코드·명세는 바뀌었고 plan.md는 원본 그대로 | 팀 결정 대기 |

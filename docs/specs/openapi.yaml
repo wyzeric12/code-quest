@@ -5,7 +5,8 @@ info:
   description: |
     GET은 조회 Lambda, POST는 접수 Lambda가 받는다. POST /submissions는 Step Functions Express(동기)로 처리한다.
     모든 응답에 request_id가 있다. AI 장애나 힌트 한도 초과는 200 + error 필드로 알린다.
-    힌트 한도는 player_id별 하루 30회이고, 넘으면 error가 HINT_QUOTA다.
+    힌트 한도는 player_id별 하루 30회이고, 서비스 전체 하루 상한(기본 1,000회)도 있다. 넘으면 error가 HINT_QUOTA다.
+    POST /submissions의 player_id는 POST /players로 만든 것이어야 한다. 아니면 404 PLAYER_NOT_FOUND. (2026-12-06, 작업 11 A2)
 servers:
   - url: https://{api_id}.execute-api.ap-northeast-2.amazonaws.com/{stage}
     variables:
@@ -131,7 +132,17 @@ components:
         passed: { type: boolean }
         status: { type: string, enum: [PASSED, FAILED_TESTS, SANDBOX_TIMEOUT, MEMORY_LIMIT] }
         tests: { type: object, properties: { passed: { type: integer }, total: { type: integer } } }
-        failed_public: { type: array, items: { type: object, properties: { args: { type: array, items: {} }, expected: {}, actual: {}, error: { type: string } } } }
+        failed_public:
+          type: array
+          items:
+            type: object
+            properties:
+              args: { type: array, items: {} }
+              expected: {}
+              actual: { description: 실제 반환값. JSON 길이가 200자를 넘으면 repr 앞 200자 + "…" 문자열 }
+              actual_truncated: { type: boolean, description: actual을 잘랐을 때만 true (2026-12-06, 작업 11 A3) }
+              actual_len: { type: integer, description: 자르기 전 실제값의 JSON 길이 (actual_truncated일 때만) }
+              error: { type: string }
         hidden: { type: object, properties: { passed: { type: integer }, total: { type: integer } } }
         hint: { type: string, nullable: true }
         score: { type: integer, nullable: true }
@@ -146,7 +157,7 @@ components:
         request_id: { type: string }
         error:
           type: string
-          enum: [BAD_REQUEST, INVALID_NICKNAME, STAGE_NOT_FOUND, NOT_FOUND, CODE_TOO_LONG, SYNTAX_ERROR, FORBIDDEN_IMPORT, FORBIDDEN_NAME, FUNCTION_NOT_FOUND, RATE_LIMITED, RUNNER_ERROR]
+          enum: [BAD_REQUEST, INVALID_NICKNAME, STAGE_NOT_FOUND, PLAYER_NOT_FOUND, NOT_FOUND, CODE_TOO_LONG, SYNTAX_ERROR, FORBIDDEN_IMPORT, FORBIDDEN_NAME, FUNCTION_NOT_FOUND, RATE_LIMITED, RUNNER_ERROR]
         detail: { type: string }
   responses:
     Error:

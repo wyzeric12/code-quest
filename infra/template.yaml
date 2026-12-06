@@ -17,6 +17,12 @@ Parameters:
       힌트용 Bedrock 추론 프로필 ID (예: global.anthropic.claude-haiku-4-5-20251001-v1:0).
       '접두사.제공자.모델' 형식이어야 한다. 권한은 이 프로필과 그 기반 모델에만 준다.
     AllowedPattern: "^[a-z]+\\.[a-z0-9-]+\\.[A-Za-z0-9:-]+$"
+  GlobalDailyHintLimit:
+    Type: Number
+    Default: 1000
+    MinValue: 0
+    Description: >-
+      서비스 전체 하루 힌트 상한(모든 player_id 합계, A2). 힌트 1회 약 $0.001 어림 → 1,000회 ≈ 하루 최대 $1 (G11-3).
   HintModelLabel:
     Type: String
     Default: claude-haiku-4.5
@@ -327,6 +333,17 @@ Resources:
                 Condition:
                   ForAllValues:StringEquals:
                     dynamodb:Attributes: [player_id, sk, nickname, updated_at]
+              # POST /submissions: player_id가 실제로 만든 PROFILE인지 확인 (A2, plan-changes C25).
+              # 키 속성(player_id, sk)만 읽을 수 있게 묶어 닉네임·진행도는 읽지 못한다 (코드는 ProjectionExpression "player_id").
+              - Sid: CheckProfileExists
+                Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !GetAtt ProgressTable.Arn
+                Condition:
+                  ForAllValues:StringEquals:
+                    dynamodb:Attributes: [player_id, sk]
+                  StringEqualsIfExists:
+                    dynamodb:Select: SPECIFIC_ATTRIBUTES
 
   GraderRole:
     Type: AWS::IAM::Role
@@ -593,6 +610,7 @@ Resources:
           HINT_CACHE_TABLE: !Ref HintCacheTable
           HINT_MODEL_ID: !Ref HintModelId
           HINT_MODEL_LABEL: !Ref HintModelLabel
+          GLOBAL_DAILY_LIMIT: !Ref GlobalDailyHintLimit
 
   RecordFunction:
     Type: AWS::Serverless::Function
