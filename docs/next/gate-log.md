@@ -30,3 +30,21 @@
 | 2026-12-06 | G12-3 | 알림 이메일은 13번 배포 명령의 --parameter-overrides AlarmEmail=…로 직접 넣음 (파일에 적지 않음) | docs/next/13 |
 | 2026-12-06 | G12-2 | 승인: openapi SubmissionResult.error에 AI_PAUSED·HINT_DISABLED 추가(200 + 채점 결과 그대로, 한도 차감 없음), 웹 안내 문구 2개. 시험 351 통과, sam validate --lint 통과 | docs/specs/openapi.yaml, app/web/app.js |
 | 2026-12-06 | G12-4 | 커밋 승인(파일 11개). push는 사람. 이 커밋만으로는 배포 안 됨(배포는 13번) | git log |
+| 2026-12-06 | G13-1 | 현재 스택 파라미터 확인: Stage dev, ReleaseId r2, DailyTokenLimit 200000, Hint/Gen 모델 haiku-4.5 global 프로필, 라벨 claude-haiku-4.5. GlobalDailyHintLimit 없음 = 11·12번 미배포 상태 | aws cloudformation describe-stacks |
+| 2026-12-06 | G13-1 | 변경 미리 보기 확인: Add 4(SNS 토픽·정책·구독, SSM), Modify 테이블 4(Replacement False)·Lambda 6·역할·경보 4·API·상태 머신, Remove 없음, 버킷 변경 없음. 역할 Modify는 참조 ARN 재평가(정책 변경 없음) | sam deploy --no-execute-changeset |
+| 2026-12-06 | G13-2 | 1차 배포 성공(16:42:59 KST 시작, cq-dev). 변경 세트 = 미리 보기(Add 4, Modify 23, Replacement 모두 False), 실패 없음. 파라미터 ReleaseId r2, GlobalDailyHintLimit 1000, Throttle 50/100(측정용), HintReservedConcurrency 5 | sam deploy |
+| 2026-12-06 | G13-3 | 알림 이메일 구독 Confirmed | SNS |
+| 2026-12-06 | 웹 | 웹 화면 다시 올림(publish_web.sh cq-dev, 파일 26개): 11·12번 app.js 문구 반영 | docs/evidence/deploy1.md |
+| 2026-12-06 | G13-4 | verify-v1 모두 통과(E2E 0/33 BAD, 스모크 5/5, 공격 전부 차단, 네트워크 6/6). A1 4d·4e는 배포본에서 정적 층 차단. 실행 층 방어는 로컬 시험으로만 확인(배포본 미확인)으로 기록 | docs/evidence/deploy1.md |
+| 2026-12-06 | G13 결정 | ms.run_public·run_hidden은 HTTP 응답에 없음 → 보안 비용 비교는 기존 값(latency_ms.grade, attack_remote 웜 채점 내부 p50 18.1→55.2ms)만 사용. 코드·명세 변경 없음 | docs/evidence/deploy1.md |
+| 2026-12-06 | G13-4 보완 | 903-1 기본 힌트: 힌트 로그 조회 생략(사람 결정) → deploy1.md에 "로그 미확인", 원인은 누출 차단 2회로 추정 | docs/evidence/deploy1.md |
+| 2026-12-06 | G13-5 | 스위치 3상태 정상(fallback 기본 힌트+AI_PAUSED 문구, off 힌트 없음+HINT_DISABLED 문구, ai 모델 힌트), 최종값 ai. 참고: hint-v2 1단계가 1·2단계 함께 출력(기존 문제) | docs/evidence/deploy1.md |
+| 2026-12-06 | G13-6 | after-security 완료(08:09:25~08:11:43 UTC): 5xx 0, 429 3(detail×20). grade p50 40.6→60.9ms(×1). submit-pass×20 p95 3171ms는 칸 시작 동시 15건 콜드 스타트(처음 20건 제외 p95 305ms). 동시성 최대 intake·query 20, grader·record 10, hint 1 | docs/evidence/load-test.md |
+| 2026-12-06 | G13-7 | 시뮬레이션 학생 지금 실행 선택(보통 $0.1~0.2, 최대 약 $0.8) | docs/evidence/sim-students.md |
+| 2026-12-06 | G13-9 | 스로틀 50/100 유지(14번 측정까지). 14번 G14-6에서 다시 묻기 — 되돌리기 배포 없음 | docs/next/14 |
+| 2026-12-06 | G16-1 | 단가: 웹 조회(①) 선택 → AWS 공식 Price List API 서울 리전에서 확인(게시일 10-19~12-04). Haiku 4.5 글로벌 입력 $1·출력 $5/백만, 힌트 1회 약 $0.00119, 하루 상한 기준 Bedrock 최대 약 $2.4 | docs/cost-estimate.md 2절 |
+| 2026-12-06 | G16 결정 | 스로틀 칸은 50/100(측정용)으로 표시하고 최종값은 G14-6에서 정함. 예상 질문 대응표는 "목록 확보 후 작성"으로 표시 | docs/scale-10k.md, docs/cloud-rationale.md |
+| 2026-12-06 | G13-7 | 결과: 해결률 96.7%(29/30), 힌트 후 통과율 0/1(표본 1, 판단 불가), 누출률 0/3, 제출 32, 오류 없음. metrics-v1.md에 원인·개선안(약한 학생 모델, 첫 제출 강제 실패) | docs/evidence/metrics-v1.md |
+| 2026-12-06 | G16 채움 | 13번 값 반영: 평균 시간은 after-security jsonl server_ms(콘솔 조회 생략, 기록 50ms는 가정), 지표 26개·로그 크기·Bedrock 할당량·p95. 학생 월 $0.23, 1만 명 1시간 $18.7, 고정비 월 $8.2(지표 95%) | docs/cost-estimate.md |
+| 2026-12-06 | G13-8 | p95(서버 측, 콜드 포함): PASSED 351ms(목표 2초), FAILED_TESTS 3,338ms(목표 6초) — 달성. 힌트 포함은 모델 호출 3건뿐, 왕복 기준 ×20 첫 15건 콜드 2.6~4.2초. CLI로 실행(콘솔 문법 오류), n은 EMF 줄로 2배 → 절반으로 기록 | docs/evidence/metrics-v1.md |
+| 2026-12-06 | G13-10 | 커밋 승인(증거 문서 9개 + gate-log, 16번 파일 제외). push는 사람 | git log |
