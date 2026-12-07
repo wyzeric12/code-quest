@@ -69,3 +69,10 @@
 | 2026-12-07 | G22-2 | ① v3로 전환 승인(= hint-v2 기대값 시험 수정 승인). 캐시 비우기 불필요(B1), 이번 배포에 포함 | app/hint/handler.py |
 | 2026-12-07 | G22-2 보완 | v3 전환은 A·B 결정 사항 → 김민엽 확인은 나중에 받기로 함(사람 결정). 확인 전까지 전환은 사람 1명 승인 상태. eval-sum-even#1은 05-hint-compare.md '알려진 한계'에 기록 | docs/evidence/05-hint-compare.md |
 | 2026-12-07 | G22-5 | 3차 배포·웹 게시 완료(사람). 화면: 힌트 hint-v3 표시·1단계만·마크다운 없음, 신고 버튼 '의견을 보냈어요' 정상. config.js 되돌림. 실사용 힌트 1건 3문장·고칠 방법 거의 알려 줌 → 05-hint-compare.md 알려진 한계에 기록만(코드 수정 없음) | docs/evidence/05-hint-compare.md |
+| 2026-12-07 | G22-6 | 커밋 승인(e062fb4, 파일 32개, config.js 제외). push는 사람 | git log |
+| 2026-12-07 | G25-1 | 기본 힌트 4유형×2단계 문구 8개 승인(누출 검사 11문구×r2 39문제 걸림 0). off_by_one·wrong_operator 2단계는 1단계 문구 사용. 김민엽 검토는 나중에 받기로 함(사람 결정) | app/hint/handler.py |
+| 2026-12-07 | G25-2 | ① 같은 코드로 2단계 재요청 시 오답 다시 안 셈(2단계 경우 60→65점). 시도 수는 낙관적 잠금 기준이라 그대로 셈. Progress에 last_hash(sha256) 추가 → specs/dynamodb.md 수정. 기존 시험 기대값 변경 없음(F11 85점 그대로) | app/record/handler.py |
+| 2026-12-07 | G25-2 추가 | 승인: test_s12 unknown_bug_type 예시 유형 wrong_constant → unknown_type(기대값 _default 그대로) | tests/test_s12_safety_switches.py |
+| 2026-12-07 | G25-3 | ① 제안 기준 승인: 어려움=시뮬 미해결·힌트 2+, 보통=제출 2+ 또는 제어문 2줄+, 쉬움=나머지 → 어려움 1·보통 9·쉬움 29. 시뮬 근거 약함(29/30 첫 제출 해결, 9개 미측정)은 release-r3.md에 명시. build/ 파일 10개 difficulty 씀(로컬) | scripts/set_difficulty.py |
+| 2026-12-07 | G25-4 | r3 게시(v1 5·v2 34, approved 39, 승인 질문 q) + ReleaseId=r3 배포(접수·기록·힌트 Modify, Replacement 없음) + 웹 게시·무효화. 화면: 난이도 배지·쉬운 순·보통 9·어려움 1 정상. config.js 되돌림. 추가 요청: privacy.md에 last_hash 행 | docs/release-r3.md |
+| 2026-12-07 | G25-5 | 커밋 승인(파일 12개, config.js·build/ 제외). push는 사람 | git log |

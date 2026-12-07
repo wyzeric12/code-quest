@@ -178,6 +178,11 @@ function recoverForm() {
 }
 
 // ---------------------------------------------------------------- 화면 2: 스테이지 목록
+// 난이도 1·2·3 → 배지 (보완 25, G25-3). 목록은 쉬운 순, 같은 난이도는 문제 id 순
+const DIFFICULTY = { 1: "쉬움", 2: "보통", 3: "어려움" };
+const byDifficulty = (stages) => [...stages].sort((a, b) =>
+  (a.difficulty || 9) - (b.difficulty || 9) || String(a.problem_id).localeCompare(String(b.problem_id)));
+
 async function stagesView() {
   const p = player();
   loading();
@@ -190,13 +195,13 @@ async function stagesView() {
   const card = (s) => el("a", { class: `stage ${rec.has(s.problem_id) ? "recommended" : ""}`, href: `#/stage/${encodeURIComponent(s.problem_id)}` },
     el("strong", {}, s.title || s.problem_id),
     el("span", { class: "tag" }, bugLabel(s.bug_type)),
-    el("span", { class: "muted small" }, `난이도 ${s.difficulty ?? "-"}`),
+    s.difficulty ? el("span", { class: `level level-${s.difficulty}` }, `난이도 ${DIFFICULTY[s.difficulty] || s.difficulty}`) : null,
     el("span", { class: "stars", "aria-label": `별 ${s.stars || 0}개` }, stars(s.stars)),
     rec.has(s.problem_id) ? el("span", { class: "badge" }, "추천") : null);
   show(nav("stages"),
     el("h1", {}, "스테이지"),
     rec.size ? notice(`약한 유형을 연습해 보세요: ${recTitles.join(", ")}`, "info") : null,
-    (r.body.stages || []).length ? el("div", { class: "grid" }, r.body.stages.map(card)) : el("p", { class: "muted" }, "아직 열린 문제가 없어요."));
+    (r.body.stages || []).length ? el("div", { class: "grid" }, byDifficulty(r.body.stages).map(card)) : el("p", { class: "muted" }, "아직 열린 문제가 없어요."));
 }
 
 // ---------------------------------------------------------------- 화면 3: 문제 풀이
@@ -272,7 +277,7 @@ function resultBlock(r, { live = false, onHint2 = null, level = 1 } = {}) {
   if (!r.hint && !r.error) hintBox.append(el("p", { class: "muted" }, passed ? "통과해서 힌트가 필요 없어요." : "힌트가 없어요."));
   if (live && r.hint) hintBox.append(feedbackBlock(r, level));
   if (live && onHint2 && r.status === "FAILED_TESTS" && level === 1 && !r.error) {
-    hintBox.append(el("p", { class: "muted small" }, "2단계 힌트는 같은 코드를 한 번 더 제출해 받아요. 오답 1회(−5)와 2단계 힌트(−20)가 점수에 반영돼요."),
+    hintBox.append(el("p", { class: "muted small" }, "2단계 힌트는 같은 코드로 한 번 더 요청해 받아요. 2단계 힌트(−20)만 점수에 반영되고 오답은 다시 세지 않아요."),
       el("button", { type: "button", class: "secondary", onclick: onHint2 }, "2단계 보기"));
   }
   parts.push(hintBox, el("p", { class: "muted small" }, `요청 번호 ${r.request_id} · ${r.problem_version || ""}${r.model_version ? " · " + r.model_version : ""}`));

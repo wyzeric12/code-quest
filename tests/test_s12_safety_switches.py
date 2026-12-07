@@ -150,7 +150,7 @@ def test_s12_fallback_mode_no_bedrock_no_quota():
 
 def test_s12_fallback_mode_unknown_bug_type_uses_default():
     ev = hint_ev()
-    ev["problem"] = {**ev["problem"], "bug": {"type": "wrong_constant", "line": 3}}
+    ev["problem"] = {**ev["problem"], "bug": {"type": "unknown_type", "line": 3}}
     assert handler("fallback")(ev)["text"] == H.FALLBACK["_default"]
 
 

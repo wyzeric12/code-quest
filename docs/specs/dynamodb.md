@@ -49,12 +49,13 @@
 | `attempts`, `wrong`, `hint1`, `hint2` | N | 문제 항목 |
 | `best`, `stars` | N | 문제 항목 |
 | `bug_type` | S | 문제 항목 (약한 유형 집계용) |
+| `last_hash` | S | 문제 항목. 마지막 제출 코드의 sha256 (보완 25 K5: 같은 코드로 2단계를 다시 요청하면 오답을 다시 세지 않음). 코드 원문은 저장하지 않음 |
 | `updated_at` | S | |
 
 - 조회 Lambda는 `player_id`로 Query 한 번 해서 진행도와 약한 유형(유형별 오답 비율)을 계산한다.
 - 쓰는 주체: `PROFILE`은 접수 Lambda(POST /players, `attribute_not_exists(player_id)` 조건부 생성만), `PROBLEM#…`은 기록 Lambda.
 - 기록 Lambda는 `PROBLEM#…` 항목을 읽은 `attempts` 값이 그대로일 때만 덮어쓴다(낙관적 잠금). 충돌하면 다시 읽고 계산한다.
-- 점수: 100 − 10×hint1 − 20×hint2 − 5×wrong, 최저 30. 별점: 90↑ 3개, 70↑ 2개, 그 외 1개.
+- 점수: 100 − 10×hint1 − 20×hint2 − 5×wrong, 최저 30. `hint_level` 2 요청의 코드가 `last_hash`와 같으면("2단계 보기") `wrong`은 늘리지 않는다 (보완 25 K5). 별점: 90↑ 3개, 70↑ 2개, 그 외 1개.
 
 ## HintCache — 힌트 캐시와 하루 한도
 

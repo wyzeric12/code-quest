@@ -16,6 +16,7 @@
 | 제출 코드 원문 | S3 `submissions/{request_id}.py` | **30일** (수명 주기 규칙, 이전 버전은 1일 뒤 삭제) | 접수(쓰기), 채점(실행할 코드는 상태 머신 입력으로 받음), 힌트(질문지에 넣음) | **예: 힌트 질문지로 Bedrock에 보냄** (3절) |
 | 채점 결과·힌트 문장 | DynamoDB Submissions | **기간 없음** | 기록(쓰기), 조회(읽기) | 아니요 |
 | 문제별 진행도(점수·시도 수) | DynamoDB Progress `PROBLEM#…` | **기간 없음** | 기록(쓰기), 조회(읽기) | 아니요 |
+| 마지막 제출 코드 해시 `last_hash` | DynamoDB Progress `PROBLEM#…` (보완 25) | **기간 없음** (진행도와 같이 삭제 절차로 지움) | 기록(쓰기·읽기). 조회 응답에는 넣지 않음 | 아니요. **sha256만, 코드 원문 없음** ("2단계 보기"가 같은 코드인지 비교하는 데만 씀) |
 | 힌트 캐시 | DynamoDB HintCache `HINT#문제#프롬프트#코드해시#단계` | 7일 (TTL `expires_at`) | 힌트 | 아니요 |
 | 하루 힌트 횟수 | DynamoDB HintCache `QUOTA#player_id#날짜` | 2일 (TTL) | 힌트 | 아니요 |
 | 로그 | CloudWatch Logs (Lambda 6개, 상태 머신) | 14일 | 운영자 (사람 계정) | 아니요, 코드 원문 없음 |

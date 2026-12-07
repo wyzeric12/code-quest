@@ -30,8 +30,28 @@ SYSTEM = load_prompt(PROMPT_VERSION)   # 파일이 없으면 콜드 스타트에
 FALLBACK = {  # 누출 검사를 두 번 통과하지 못하면 쓰는 유형별 기본 힌트
     "off_by_one": "반복이 시작하고 끝나는 위치를 실패한 테스트의 입력으로 하나씩 따라가 보세요.",
     "wrong_operator": "조건문의 비교가 경계값에서 어떻게 판정되는지 확인해 보세요.",
+    # 보완 25 (G25-1): 나머지 4유형. 1단계 = 어디를 볼지만
+    "wrong_variable": "실패한 테스트의 입력으로 한 줄씩 따라가며 각 변수에 어떤 값이 들어 있는지 적어 보세요.",
+    "wrong_condition": "실패한 테스트의 입력에서 조건문이 참인지 거짓인지 직접 판정해 보세요.",
+    "wrong_init": "반복을 시작하기 전에 변수에 처음 넣는 값이 무엇인지 확인해 보세요.",
+    "wrong_constant": "코드에 직접 적힌 숫자나 문자 값이 문제 설명과 맞는지 확인해 보세요.",
     "_default": "실패한 테스트의 입력을 넣고 코드를 한 줄씩 따라가며 값이 어디서 달라지는지 확인해 보세요.",
 }
+
+
+FALLBACK2 = {  # 2단계 기본 힌트 (보완 25, G25-1). 어떤 개념을 떠올릴지까지만. 없는 유형은 1단계 문구를 쓴다
+    "wrong_variable": "계산이나 반환에 쓰인 변수가 그 줄에서 의도한 값을 담고 있는지 확인해 보세요. 이름이 비슷한 다른 변수와 헷갈리지 않았는지도 살펴보세요.",
+    "wrong_condition": "조건문이 걸러야 할 값과 통과시켜야 할 값을 나눠 적어 보세요. 지금 조건이 그 둘을 맞게 가르는지 확인해 보세요.",
+    "wrong_init": "입력이 비어 있거나 원소가 하나일 때 처음 넣은 값만으로 결과가 맞게 나오는지 따져 보세요.",
+    "wrong_constant": "실패한 테스트의 기대값을 손으로 계산해 보고, 그 과정에서 코드 속 고정된 값이 어떤 역할을 하는지 비교해 보세요.",
+}
+
+
+def fallback_text(bug_type, level=1):
+    """유형·단계별 기본 힌트. 2단계 문구가 없으면 1단계, 유형이 없으면 _default."""
+    if level == 2 and bug_type in FALLBACK2:
+        return FALLBACK2[bug_type]
+    return FALLBACK.get(bug_type, FALLBACK["_default"])
 
 
 class AIUnavailable(Exception):
@@ -179,7 +199,7 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
             return {**base, "model_version": None, "text": None, "source": "none", "error": "HINT_DISABLED"}
         if mode == "fallback":
             return {**base, "model_version": None, "source": "fallback", "error": "AI_PAUSED",
-                    "text": FALLBACK.get(ev["problem"]["bug"]["type"], FALLBACK["_default"])}
+                    "text": fallback_text(ev["problem"]["bug"]["type"], ev.get("level", 1))}
         # 한도 순서: 개인 30회 → 서비스 전체 → 캐시 → Bedrock.
         # 개인 한도를 먼저 보면, 한도를 다 쓴 player_id 하나가 계속 보내도 전체 카운터가 오르지 않는다(G11 결정).
         day = today()
@@ -208,7 +228,7 @@ def make_handler(store, load_reference, call_model, model_id=None, model_label=N
                 return {**base, "text": text, "source": "model", "error": None, "leak_blocked": blocked,
                         "usage": total, "ms": round((time.perf_counter() - t0) * 1000, 1)}
             blocked.append(why)
-        text = FALLBACK.get(p["bug"]["type"], FALLBACK["_default"])
+        text = fallback_text(p["bug"]["type"], ev.get("level", 1))
         return {**base, "text": text, "source": "fallback", "error": None, "leak_blocked": blocked,
                 "usage": total, "ms": round((time.perf_counter() - t0) * 1000, 1)}
     return handler

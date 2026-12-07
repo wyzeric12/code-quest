@@ -46,6 +46,10 @@ form.inline input { flex: 1 1 220px; width: auto; }
   border-radius: 99px; padding: 1px 8px; }
 .tag { display: inline-block; font-size: 0.8rem; background: var(--info-bg); color: var(--accent); border-radius: 99px;
   padding: 1px 10px; width: fit-content; }
+.level { font-size: 0.8rem; width: fit-content; border-radius: 99px; padding: 1px 10px; }
+.level-1 { background: var(--ok-bg); color: var(--ok); }
+.level-2 { background: var(--warn-bg); color: var(--warn); }
+.level-3 { background: var(--bad-bg); color: var(--bad); }
 .stars { color: #c98a00; letter-spacing: 1px; }
 
 .desc { font-size: 1.05rem; }

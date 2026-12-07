@@ -18,8 +18,12 @@ def _new_progress(prev, ev, passed, now):
     p = {"attempts": 0, "wrong": 0, "hint1": 0, "hint2": 0, "best": None, "stars": 0,
          "bug_type": ev.get("bug_type"), **(prev or {})}
     p["attempts"] += 1
-    if not passed:
+    # K5(보완 25, G25-2 ①): "2단계 보기"는 직전 오답과 같은 코드를 hint_level 2로 다시 보내는 요청이다.
+    # 이때는 오답을 다시 세지 않고 2단계 감점(−20)만 들어간다. 시도 수는 낙관적 잠금 기준이라 그대로 센다.
+    rerequest = ev.get("level") == 2 and ev.get("code_hash") and ev.get("code_hash") == (prev or {}).get("last_hash")
+    if not passed and not rerequest:
         p["wrong"] += 1
+    p["last_hash"] = ev.get("code_hash")
     if h.get("text") and h.get("source") in ("model", "cache", "fallback"):
         p[f"hint{ev.get('level', 1)}"] += 1
     score = score_of(p, passed)
