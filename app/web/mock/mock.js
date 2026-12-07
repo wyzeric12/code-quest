@@ -8,6 +8,8 @@
 //   "import os"                              → 400 FORBIDDEN_IMPORT
 //   콜론 빠진 def 줄                          → 400 SYNTAX_ERROR
 //   주석 표시 #mock:hidden / #mock:ai / #mock:quota / #mock:429 / #mock:502 → 각 상황
+//   #mock:async      → 202 QUEUED, 약 2초 뒤부터 GET /submissions/{id}가 200 (비동기 제출, 보완 23)
+//   #mock:async-lost → 202 QUEUED, 끝내 결과 없음 (화면의 30초 타임아웃 확인)
 //   그 밖                                     → submission-failed.json (힌트 1단계)
 
 const file = async (name) => (await fetch(new URL(`./${name}`, import.meta.url))).json();
@@ -36,6 +38,14 @@ async function submission(body) {
   else if (code.includes("#mock:hidden")) name = "submission-hidden-only.json";
   else if (code.includes("range(len(nums))") && !code.includes("- 1")) name = "submission-passed.json";
   else if (body.options && body.options.hint_level === 2) name = "submission-failed-hint2.json";
+  if (code.includes("#mock:async")) {               // 비동기: 지금은 접수만, 결과는 나중에 저장
+    const id = rid();
+    if (!code.includes("#mock:async-lost")) {
+      const r = await reply(200, name, { request_id: id });
+      setTimeout(() => saved.put(id, { ...r.body, player_id: body.player_id }), 2000);
+    }
+    return { status: 202, body: { request_id: id, status: "QUEUED" } };
+  }
   await wait(400);                                     // 채점 중 표시를 볼 수 있게
   const r = await reply(200, name, { request_id: rid() });
   saved.put(r.body.request_id, { ...r.body, player_id: body.player_id });

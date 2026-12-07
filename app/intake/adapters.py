@@ -1,7 +1,7 @@
 """접수 Lambda의 실제 저장소: S3(releases/ 매니페스트, problems/, submissions/), Step Functions, Progress PROFILE.
 실제로 부르는 AWS API:
   s3:GetObject(releases/{RELEASE_ID}/manifest.json, problems/*), s3:PutObject(submissions/*),
-  states:StartSyncExecution(상태 머신 1개), dynamodb:PutItem(Progress, PROFILE 항목만),
+  states:StartSyncExecution·StartExecution(상태 머신 1개), dynamodb:PutItem(Progress, PROFILE 항목만),
   dynamodb:GetItem(Progress PROFILE, 키 속성만: player_id 존재 확인)
 """
 import json
@@ -47,6 +47,16 @@ def sfn_starter(sfn, state_machine_arn):
                                      input=json.dumps(wf_input, ensure_ascii=False))
         out = json.loads(r["output"]) if r.get("output") else None
         return {"status": r["status"], "output": out, "error": r.get("error")}
+    return start
+
+
+def sfn_async_starter(sfn, state_machine_arn):
+    """Express 비동기 실행 시작만 (SUBMIT_MODE=async, 보완 23). 실행 이름 = request_id (콘솔·로그에서 찾기 쉽게).
+    결과는 기다리지 않는다: 기록 Lambda가 Submissions에 쓰면 GET /submissions/{request_id}가 200이 된다."""
+    def start(wf_input):
+        r = sfn.start_execution(stateMachineArn=state_machine_arn, name=wf_input["request_id"],
+                                input=json.dumps(wf_input, ensure_ascii=False))
+        return {"execution_arn": r["executionArn"]}
     return start
 
 

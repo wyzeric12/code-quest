@@ -23,6 +23,8 @@ export const ERROR_MESSAGES = {
   AI_PAUSED: "지금은 AI 힌트를 잠시 쉬고 있어요. 위 힌트는 기본 안내예요. 채점 결과는 그대로예요.",
   HINT_DISABLED: "지금은 힌트를 제공하지 않아요. 채점 결과는 위와 같아요.",
   NETWORK: "서버에 연결할 수 없어요. 인터넷 연결을 확인해 주세요.",
+  // 비동기 제출(보완 23)에서 30초 안에 결과가 오지 않을 때. 서버 오류 코드가 아니라 화면이 정한다
+  SUBMIT_TIMEOUT: "처리에 실패했어요, 다시 제출해 주세요.",
 };
 // 복구 코드(보완 15): player_id를 다른 브라우저·기기에 옮겨 이어 한다. 로그인이 아니라서 코드가 곧 열쇠다
 const RECOVERY_RE = /^p-[0-9a-z]{4,32}$/;
@@ -233,7 +235,7 @@ async function stageView(id) {
     store.set(`cq.draft.${s.problem_id}`, code);
     btn.disabled = true;
     btn.textContent = "채점 중…";
-    const res = await api.submit(p.player_id, s.problem_id, code, 1);
+    const res = await api.submit(p.player_id, s.problem_id, code, 1, (sec) => { btn.textContent = `채점 중… ${sec}초`; });
     btn.disabled = false;
     btn.textContent = "제출하기";
     if (res.status === 200) {
@@ -311,7 +313,7 @@ function resultView() {
     const b = e.currentTarget;
     b.disabled = true;
     b.textContent = "2단계 힌트 받는 중…";
-    const res = await api.submit(player().player_id, last.stageId, last.code, 2);
+    const res = await api.submit(player().player_id, last.stageId, last.code, 2, (sec) => { b.textContent = `2단계 힌트 받는 중… ${sec}초`; });
     if (res.status === 200) {
       remember(res.body, last.stageId);
       sessionStore({ ...last, result: res.body, level: 2 });

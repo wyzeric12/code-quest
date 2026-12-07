@@ -76,3 +76,12 @@
 | 2026-12-07 | G25-3 | ① 제안 기준 승인: 어려움=시뮬 미해결·힌트 2+, 보통=제출 2+ 또는 제어문 2줄+, 쉬움=나머지 → 어려움 1·보통 9·쉬움 29. 시뮬 근거 약함(29/30 첫 제출 해결, 9개 미측정)은 release-r3.md에 명시. build/ 파일 10개 difficulty 씀(로컬) | scripts/set_difficulty.py |
 | 2026-12-07 | G25-4 | r3 게시(v1 5·v2 34, approved 39, 승인 질문 q) + ReleaseId=r3 배포(접수·기록·힌트 Modify, Replacement 없음) + 웹 게시·무효화. 화면: 난이도 배지·쉬운 순·보통 9·어려움 1 정상. config.js 되돌림. 추가 요청: privacy.md에 last_hash 행 | docs/release-r3.md |
 | 2026-12-07 | G25-5 | 커밋 승인(파일 12개, config.js·build/ 제외). push는 사람 | git log |
+| 2026-12-07 | G23-0 | ① 진행 (사람이 /next 23 요청에서 결정). 선행 10~16 완료 확인. plan-changes는 C36부터(지시서의 C28은 이미 사용) | docs/next/23 |
+| 2026-12-07 | G23-1 | ① 실패는 기록하지 않음: 화면 30초 타임아웃 + 상태 머신 실패 경보(정의 변경 없음) | docs/next/23 |
+| 2026-12-07 | G23-2 | 승인: plan-changes C36(plan 4.2 동기 → SubmitMode sync/async), openapi POST /submissions 202 QUEUED 추가. async에서 접수 Lambda의 통과율·지연 지표 없음은 한계로 기록 | docs/plan-changes.md, docs/specs/openapi.yaml |
+| 2026-12-07 | G23 시험 | 승인: test_template FUNCTIONS의 IntakeFunction 허용 Action에 states:StartExecution 추가(다른 기대값 그대로) | tests/test_template.py |
+| 2026-12-07 | G23-3 준비 | 측정 중만 스로틀 50/100(13·14번과 같은 조건), G23-4 배포에서 10/20으로 되돌림. 코드 완료: 시험 420 통과, sam validate --lint 통과 | docs/next/23 |
+| 2026-12-07 | G23-3 | 배포 A(sync, 50/100: ApiStage·Api·Intake 함수·역할 Modify)·B(async: Api·Intake Modify) 성공, Replacement 없음. verify-v1 async 통과(E2E 0/33 BAD). 체감 p50 sync 0.25초 → async 1.1~1.3초(조회 1초 간격), 오류 0/400 둘 다. 접수 동시최대 20 → 1, 평균 실행 약 1.9초 → 0.2초(지표 일부만 잡힘, 어림) | docs/evidence/async-before-after.md |
+| 2026-12-07 | G23-4 | ② sync로 되돌림(안정 우선, 체감 1초·지표 유지). 비교 결과는 발표에 씀. 되돌리기 배포에서 스로틀 10/20 복귀 | docs/evidence/async-before-after.md |
+| 2026-12-07 | G23-4 배포 | 되돌리기 배포 완료(사람): SubmitMode=sync, 스로틀 10/20, UPDATE_COMPLETE | sam deploy |
+| 2026-12-07 | G23-5 | 커밋 승인(23번 변경 전부, config.js·build/·samconfig.toml 제외). push는 사람 | git log |

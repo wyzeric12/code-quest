@@ -1,8 +1,11 @@
 """접수 Lambda. 역할은 하나: HTTP 요청(POST /submissions, POST /players)을 받아 검사하고,
 처리 흐름을 시작하고, 결과를 HTTP 응답으로 바꾼다.
-권한: S3 releases/·problems/ 읽기, S3 submissions/ 쓰기, states:StartSyncExecution (상태 머신 1개),
+권한: S3 releases/·problems/ 읽기, S3 submissions/ 쓰기, states:StartSyncExecution·StartExecution (상태 머신 1개),
       Progress 테이블 PutItem (POST /players의 PROFILE 항목만), GetItem (PROFILE 존재 확인, 키 속성만).
 채점·힌트·기록을 직접 하지 않는다.
+SUBMIT_MODE(보완 23, plan-changes C36): sync(기본) = 동기 실행 후 결과로 응답,
+async = 비동기 실행만 시작하고 202 {request_id, status: QUEUED}. 결과는 기록 Lambda가 Submissions에 쓰고
+화면이 GET /submissions/{request_id}로 가져간다. 상태 머신 정의는 두 방식이 같다.
 """
 import json
 import os
@@ -80,9 +83,14 @@ def _observe(event, resp, meta, t0):
     obs.metrics(values, status=status, request_id=body.get("request_id"), units=units)
 
 
-def make_handler(load_problem, save_code, start_sync, save_profile=None, profile_exists=None):
-    """profile_exists(player_id) -> bool: 없는 player_id면 404 PLAYER_NOT_FOUND (A2: player_id를 바꿔 가며 힌트 한도를
+def make_handler(load_problem, save_code, start_sync, save_profile=None, profile_exists=None,
+                 start_async=None, mode="sync"):
+    """mode: "sync"(start_sync로 기다림) | "async"(start_async로 시작만 하고 202). async인데 start_async가 없으면 오류.
+    profile_exists(player_id) -> bool: 없는 player_id면 404 PLAYER_NOT_FOUND (A2: player_id를 바꿔 가며 힌트 한도를
     피하지 못하게). 운영(build)에서는 항상 넘긴다. None은 이 확인을 다루지 않는 기존 단위 시험용."""
+    if mode not in ("sync", "async") or (mode == "async" and start_async is None):
+        raise ValueError(f"SUBMIT_MODE={mode!r}: sync 또는 async(start_async 필요)")
+
     def handler(event, context=None):
         t0, meta = time.perf_counter(), {}
         resp = _handle(event, meta)
@@ -129,6 +137,12 @@ def make_handler(load_problem, save_code, start_sync, save_profile=None, profile
             "problem": problem,
             "problem_public": {k: problem[k] for k in ("problem_id", "description", "buggy_code", "bug", "reference_s3") if k in problem},
         }
+        if mode == "async":
+            try:
+                start_async(wf_input)        # 운영: adapters.sfn_async_starter (StartExecution)
+            except Exception:  # noqa: BLE001  시작 실패 = 흐름에 들어가지 못함 → sync의 실패와 같은 응답
+                return _resp(502, {"request_id": rid, "error": "RUNNER_ERROR"})
+            return _resp(202, {"request_id": rid, "status": "QUEUED"})
         ex = start_sync(wf_input)            # 운영: adapters.sfn_starter (StartSyncExecution)
         if ex["status"] != "SUCCEEDED":
             return _resp(502, {"request_id": rid, "error": "RUNNER_ERROR"})
@@ -152,14 +166,16 @@ def make_handler(load_problem, save_code, start_sync, save_profile=None, profile
 def build(s3=None, sfn=None, ddb=None):
     from app.common.aws import client, env
     from app.intake.adapters import (dynamo_profile_exists, dynamo_profile_saver, s3_code_saver, s3_problem_loader,
-                                     sfn_starter)
+                                     sfn_async_starter, sfn_starter)
     s3 = s3 or client("s3")
     ddb = ddb or client("dynamodb")
-    bucket = env("BUCKET")
+    sfn = sfn or client("stepfunctions")
+    bucket, arn = env("BUCKET"), env("STATE_MACHINE_ARN")
     return make_handler(s3_problem_loader(s3, bucket, env("RELEASE_ID")), s3_code_saver(s3, bucket),
-                        sfn_starter(sfn or client("stepfunctions"), env("STATE_MACHINE_ARN")),
+                        sfn_starter(sfn, arn),
                         dynamo_profile_saver(ddb, env("PROGRESS_TABLE")),
-                        dynamo_profile_exists(ddb, env("PROGRESS_TABLE")))
+                        dynamo_profile_exists(ddb, env("PROGRESS_TABLE")),
+                        start_async=sfn_async_starter(sfn, arn), mode=os.environ.get("SUBMIT_MODE") or "sync")
 
 
 _handler = None

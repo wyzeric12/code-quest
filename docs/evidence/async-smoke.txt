@@ -1,0 +1,5 @@
+OK  정답 PASSED grader-v3
+OK  버그 그대로 FAILED_TESTS grader-v3
+OK  무한 루프 SANDBOX_TIMEOUT grader-v3
+OK  메모리 폭탄 FAILED_TESTS grader-v3
+OK  문법 오류 SYNTAX_ERROR grader-v3

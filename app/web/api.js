@@ -25,12 +25,34 @@ async function call(method, path, body) {
 
 const q = (s) => encodeURIComponent(s);
 
+// 비동기 제출 (보완 23): POST가 202 QUEUED면 GET /submissions/{id}를 1초 간격 최대 30초 조회한다.
+// 200 → 결과, 404 → 아직 채점 중, 30초가 지나면 SUBMIT_TIMEOUT. sync 서버(200 바로 응답)에서는 그대로 돌려준다.
+export const POLL_INTERVAL_MS = 1000;
+export const POLL_LIMIT_MS = 30000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function waitResult(first, playerId, onWaiting) {
+  if (first.status !== 202) return first;
+  const rid = first.body.request_id;
+  const t0 = Date.now();
+  while (Date.now() - t0 < POLL_LIMIT_MS) {
+    await sleep(POLL_INTERVAL_MS);
+    if (onWaiting) onWaiting(Math.round((Date.now() - t0) / 1000));
+    const r = await call("GET", `/submissions/${q(rid)}?player_id=${q(playerId)}`);
+    if (r.status === 200) return r;
+    // 404 = 아직 기록 전. 429·네트워크 오류도 잠깐일 수 있어 기한까지 다시 묻는다
+  }
+  return { status: 504, body: { request_id: rid, error: "SUBMIT_TIMEOUT" } };
+}
+
 export const api = {
   createPlayer: (nickname) => call("POST", "/players", { nickname }),
   stages: (playerId) => call("GET", "/stages" + (playerId ? `?player_id=${q(playerId)}` : "")),
   stage: (id) => call("GET", `/stages/${q(id)}`),
-  submit: (playerId, stageId, code, hintLevel) =>
-    call("POST", "/submissions", { player_id: playerId, stage_id: stageId, code, options: { hint_level: hintLevel } }),
+  // onWaiting(초): 비동기 제출을 기다리는 동안 매초 불린다 (화면의 "채점 중…" 표시)
+  submit: async (playerId, stageId, code, hintLevel, onWaiting) =>
+    waitResult(await call("POST", "/submissions", { player_id: playerId, stage_id: stageId, code,
+      options: { hint_level: hintLevel } }), playerId, onWaiting),
   submission: (requestId, playerId) => call("GET", `/submissions/${q(requestId)}?player_id=${q(playerId)}`),
   progress: (playerId) => call("GET", `/progress/${q(playerId)}`),
   // 힌트 신고 (보완 22): 저장 없이 서버 로그·지표만

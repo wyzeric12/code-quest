@@ -70,7 +70,19 @@ paths:
                   properties:
                     hint_level: { type: integer, enum: [1, 2], default: 1 }
       responses:
-        '200': { description: 채점 완료 (통과·오답·시간 초과 모두), content: { application/json: { schema: { $ref: '#/components/schemas/SubmissionResult' } } } }
+        '200': { description: 채점 완료 (통과·오답·시간 초과 모두). SubmitMode=sync(기본)일 때, content: { application/json: { schema: { $ref: '#/components/schemas/SubmissionResult' } } } }
+        '202':
+          description: >-
+            접수만 됨 (SubmitMode=async, 보완 23·2026-12-07 G23-2 승인, plan-changes C36). 검사(400·404)는 sync와 같이 바로 응답한다.
+            결과는 GET /submissions/{request_id}?player_id=… 로 가져간다: 404 = 아직 채점 중, 200 = 결과.
+            화면은 1초 간격 최대 30초 조회하고, 넘으면 "처리에 실패했어요, 다시 제출해 주세요"를 보인다(실패 실행은 기록하지 않음, G23-1).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id: { type: string }
+                  status: { type: string, enum: [QUEUED] }
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '429': { $ref: '#/components/responses/Error' }

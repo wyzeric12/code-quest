@@ -14,6 +14,8 @@
   python -m tests.e2e_remote --api https://….execute-api.ap-northeast-2.amazonaws.com/dev --limit 2
 부르는 것: API Gateway(HTTP)뿐. 제출 1건마다 채점 1번, 오답이면 힌트(Bedrock) 최대 2번(재생성)이 돈다. 같은 버그 코드는 힌트 캐시를 탄다.
 pytest에서는 tests/test_release_v1.py가 같은 함수를 모의 API(moto + 로컬 상태 머신)에 붙여 돌린다.
+SubmitMode=async(보완 23)면 POST /submissions가 202 QUEUED를 준다. follow_queued가 화면처럼 GET /submissions/{id}를
+1초 간격 최대 30초 조회해 결과(200)로 바꿔 주므로 아래 확인 단계는 sync와 같다. ms는 접수부터 결과까지(체감 시간).
 """
 import argparse
 import json
@@ -22,6 +24,7 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -51,6 +54,42 @@ def http_transport(base, timeout=35):
         except ValueError:
             return status, {"error": "NOT_JSON"}, ms
     return call
+
+
+# ---------------------------------------------------------------- 비동기 제출 (보완 23)
+POLL_INTERVAL = 1.0          # 화면(app/web/api.js POLL_INTERVAL_MS)과 같게
+POLL_LIMIT = 30.0            # 화면 POLL_LIMIT_MS와 같게. 넘으면 SUBMIT_TIMEOUT (G23-1 ①: 실패 실행은 기록하지 않음)
+
+
+def poll_submission(get, rid, player, interval=POLL_INTERVAL, limit=POLL_LIMIT, sleep=time.sleep, clock=time.monotonic):
+    """get(path) → (status, body). 202로 접수된 제출의 결과를 기다린다.
+    반환 (status, body, 조회 횟수): 200이면 결과, 기한을 넘기면 504 {error: SUBMIT_TIMEOUT}.
+    404(아직 기록 전)·429·네트워크 오류는 기한까지 다시 묻는다(화면과 같게)."""
+    path = f"/submissions/{urllib.parse.quote(str(rid), safe='')}?player_id={urllib.parse.quote(str(player), safe='')}"
+    t0, n = clock(), 0
+    while clock() - t0 < limit:
+        sleep(interval)
+        n += 1
+        st, b = get(path)
+        if st == 200:
+            return 200, b, n
+    return 504, {"request_id": rid, "error": "SUBMIT_TIMEOUT"}, n
+
+
+def follow_queued(call, interval=POLL_INTERVAL, limit=POLL_LIMIT, sleep=time.sleep):
+    """(method, path, body) → (status, body, ms) 전송을 감싼다. POST /submissions가 202면 결과까지 기다려
+    (200, 결과, 접수~결과 ms)로 바꾼다. 그 밖의 요청·sync 응답은 그대로. call.queued = 202를 받은 횟수."""
+    def wrapped(method, path, body=None):
+        t0 = time.perf_counter()
+        st, b, ms = call(method, path, body)
+        if not (method == "POST" and path == "/submissions" and st == 202):
+            return st, b, ms
+        wrapped.queued += 1
+        st, b, _ = poll_submission(lambda p: call("GET", p)[:2], b.get("request_id"), (body or {}).get("player_id"),
+                                   interval, limit, sleep)
+        return st, b, round((time.perf_counter() - t0) * 1000)
+    wrapped.queued = 0
+    return wrapped
 
 
 def api_url_from_stack(stack, region="ap-northeast-2"):
@@ -185,6 +224,7 @@ def markdown(run, info, api_url, when=None):
              f"| API | `{mask(api_url)}` |", f"| 시각 | {when} |",
              f"| 닉네임 / player_id | {info.get('nickname', '-')} / `{info.get('player_id', '-')}` |",
              f"| 푼 문제 | {len(info.get('solved', {}))}개 |",
+             f"| 제출 방식 | {'async (202 QUEUED ' + str(info['queued']) + '건 → 결과 조회)' if info.get('queued') else 'sync'} |",
              f"| 결과 | **{'통과' if not run.bad else '실패'}** — OK {ok} / BAD {run.bad} (확인 {len(run.rows)}건) |", "",
              "| # | 단계 | 문제 | 결과 | 상세 | request_id | ms |", "|---|---|---|---|---|---|---|"]
     for i, r in enumerate(run.rows, 1):
@@ -205,7 +245,9 @@ def main(argv=None, transport=None):
     ap.add_argument("--out", default=str(OUT))
     a = ap.parse_args(argv)
     url = a.api or (api_url_from_stack(a.stack) if a.stack else "local")
-    run, info = scenario(transport or http_transport(url), reference_finder(a.seeds), a.limit)
+    call = follow_queued(transport or http_transport(url))
+    run, info = scenario(call, reference_finder(a.seeds), a.limit)
+    info["queued"] = call.queued
     for r in run.rows:
         print(("OK  " if r["ok"] else "BAD ") + f"{r['step']:<16} {r['problem']:<18} {r['detail']}")
     out = pathlib.Path(a.out)

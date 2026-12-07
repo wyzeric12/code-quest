@@ -42,8 +42,9 @@ def upload_seeds(s3, tmp_path):
         s3.put_object(Bucket=S.BUCKET, Key="seeds/" + f.relative_to(tmp_path / "seeds").as_posix(), Body=f.read_bytes())
 
 
-def local_api(ddb, s3, model):
-    """API Gateway 대신: (method, path, body) → 실제 핸들러. 접수 Lambda의 Step Functions는 로컬 실행기로."""
+def local_api(ddb, s3, model, submit_mode="sync", pending=None):
+    """API Gateway 대신: (method, path, body) → 실제 핸들러. 접수 Lambda의 Step Functions는 로컬 실행기로.
+    submit_mode="async"(보완 23): 시작한 실행 입력을 pending 목록에 쌓아 두고, 시험이 원할 때 run_pending()으로 돌린다."""
     import app.grader.handler as G
     import app.hint.handler as H
     import app.intake.handler as I
@@ -57,9 +58,11 @@ def local_api(ddb, s3, model):
            "${HintFunctionArn}": H.make_handler(DynamoHintStore(ddb, S.TABLES["HintCache"]),
                                                 s3_reference_loader(s3, S.BUCKET), model, model_id="fake"),
            "${RecordFunctionArn}": R.make_handler(DynamoRecordStore(ddb, S.TABLES["Submissions"], S.TABLES["Progress"]))}
+    pending = [] if pending is None else pending
     intake = I.make_handler(s3_problem_loader(s3, S.BUCKET, S.RELEASE_ID), s3_code_saver(s3, S.BUCKET),
                             lambda inp: local_sfn.run(ASL, fns, inp),
-                            dynamo_profile_saver(ddb, S.TABLES["Progress"]))
+                            dynamo_profile_saver(ddb, S.TABLES["Progress"]),
+                            start_async=pending.append, mode=submit_mode)
     query = Q.build(ddb, s3)
     routes = [("GET", r"/stages", "/stages", query), ("GET", r"/stages/([^/?]+)", "/stages/{id}", query),
               ("GET", r"/submissions/([^/?]+)", "/submissions/{request_id}", query),
@@ -79,6 +82,11 @@ def local_api(ddb, s3, model):
                 r = h(ev)
                 return r["statusCode"], json.loads(r["body"]), 1
         return 404, {"error": "NOT_FOUND"}, 1
+
+    def run_pending():
+        while pending:
+            local_sfn.run(ASL, fns, pending.pop(0))
+    call.run_pending = run_pending
     return call
 
 

@@ -35,6 +35,7 @@ import pathlib
 import re
 import sys
 import time
+import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REGION = "ap-northeast-2"
@@ -131,8 +132,10 @@ class _MemQueryStore:
         return []            # 평가는 GET /stages/{id}만 쓴다 (목록의 내 별점은 보지 않음)
 
 
-def local_api(bank, ids, hint_model, model_id="fake-hint"):
-    """API Gateway 대신 (method, path, body) → 실제 Lambda 핸들러. 채점은 로컬 채점 함수(자식 프로세스 격리 그대로)."""
+def local_api(bank, ids, hint_model, model_id="fake-hint", submit_mode="sync"):
+    """API Gateway 대신 (method, path, body) → 실제 Lambda 핸들러. 채점은 로컬 채점 함수(자식 프로세스 격리 그대로).
+    submit_mode="async"(보완 23): POST /submissions는 202, 실행은 미뤄 두었다가 그 제출의 첫 GET /submissions/{id}
+    때 돌린다(그 조회는 404 = 아직 채점 중, 다음 조회부터 200). 실제 비동기 실행의 "기다렸다 받기"를 순서대로 흉내 낸다."""
     import app.grader.handler as G
     import app.hint.handler as H
     import app.intake.handler as I
@@ -145,13 +148,24 @@ def local_api(bank, ids, hint_model, model_id="fake-hint"):
     fns = {"${GraderFunctionArn}": G.lambda_handler,
            "${HintFunctionArn}": H.make_handler({}, bank.reference, hint_model, model_id=model_id),
            "${RecordFunctionArn}": R.make_handler(tables)}
+    pending = {}
     intake = I.make_handler(lambda sid: bank.problem(sid) if sid in ids else None,
                             lambda rid, code: codes.__setitem__(rid, len(code)),
                             lambda inp: local_sfn.run(asl, fns, inp),
-                            lambda pid, nick, now: profiles.setdefault(pid, nick) == nick)
+                            lambda pid, nick, now: profiles.setdefault(pid, nick) == nick,
+                            start_async=lambda inp: pending.__setitem__(inp["request_id"], inp), mode=submit_mode)
     query = Q.make_handler(_MemQueryStore(bank, ids, tables))
 
     def call(method, path, body=None):
+        if method == "GET" and path.startswith("/submissions/"):
+            p, _, qs = path.partition("?")
+            rid = urllib.parse.unquote(p.split("/")[2])
+            if rid in pending:                      # 이 조회 동안 실행이 끝난다 → 이번엔 404, 다음부터 200
+                local_sfn.run(asl, fns, pending.pop(rid))
+                return 404, {"error": "NOT_FOUND"}, 0
+            r = query({"httpMethod": "GET", "resource": "/submissions/{request_id}", "pathParameters": {"request_id": rid},
+                       "queryStringParameters": dict(urllib.parse.parse_qsl(qs)) or None})
+            return r["statusCode"], json.loads(r["body"]), 0
         if method == "POST" and path in ("/players", "/submissions"):
             r = intake({"httpMethod": "POST", "resource": path, "body": json.dumps(body)})
         elif method == "GET" and path.startswith("/stages/"):

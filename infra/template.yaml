@@ -72,6 +72,14 @@ Parameters:
     Description: >-
       힌트 Lambda 예약 동시성. 0이면 설정하지 않는다. 5로 두면 Bedrock 동시 호출이 5를 넘지 않고, 넘치는 요청은
       상태 머신 Catch로 AI_UNAVAILABLE(기본 안내)이 된다. 계정의 예약하지 않은 동시성이 100 이상 남아야 한다 (G12-1).
+  SubmitMode:
+    Type: String
+    Default: sync
+    AllowedValues: [sync, async]
+    Description: >-
+      제출 처리 방식 (보완 23, plan-changes C36). sync = 접수 Lambda가 상태 머신 끝까지 기다려 200으로 응답(지금 방식).
+      async = 실행만 시작하고 202 QUEUED, 화면이 GET /submissions/{request_id}를 1초 간격 최대 30초 조회.
+      상태 머신 정의는 같아서 이 값만 바꿔 다시 배포하면 언제든 되돌릴 수 있다.
 
 Conditions:
   HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, ""]]
@@ -475,9 +483,10 @@ Resources:
                 Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub "${Bucket.Arn}/submissions/*"
+              # sync(StartSyncExecution)·async(StartExecution, 보완 23) 둘 다 두되 상태 머신 1개로 한정
               - Sid: StartSubmissionFlow
                 Effect: Allow
-                Action: states:StartSyncExecution
+                Action: [states:StartSyncExecution, states:StartExecution]
                 Resource: !Ref SubmissionStateMachine
               # POST /players: PROFILE 항목 생성만. 쓸 수 있는 속성을 PROFILE 속성으로 묶어
               # 진행도(attempts·best 등)는 쓸 수 없게 한다. sk=PROFILE 제한은 IAM으로 못 걸어 코드의 조건식이 맡는다.
@@ -739,6 +748,7 @@ Resources:
           BUCKET: !Ref Bucket
           RELEASE_ID: !Ref ReleaseId
           STATE_MACHINE_ARN: !Ref SubmissionStateMachine
+          SUBMIT_MODE: !Ref SubmitMode                     # sync | async (보완 23)
           PROGRESS_TABLE: !Ref ProgressTable
           ALLOWED_ORIGIN: !GetAtt WebBucket.WebsiteURL     # CORS 허용 주소 = 웹사이트 주소 하나
       Events:

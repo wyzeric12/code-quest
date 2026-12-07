@@ -36,8 +36,9 @@ FUNCTIONS = {
     # 조회 메모리: plan 4.2 초기값 256 → 512 (plan 11장 메모리 조정, 사람 지시 2026-11-28, docs/plan-changes.md L01). 시간 3초는 유지
     "QueryFunction": (512, 3, "QueryRole", {"dynamodb:GetItem", "dynamodb:Query", "s3:GetObject"}),
     # dynamodb:GetItem: player_id 존재 확인(A2, G11-2·G11-4 승인 2026-12-06, plan-changes C25)
+    # states:StartExecution: SubmitMode=async (보완 23, 승인 2026-12-07, plan-changes C36)
     "IntakeFunction": (256, 20, "IntakeRole", {"s3:GetObject", "s3:PutObject", "states:StartSyncExecution",
-                                               "dynamodb:PutItem", "dynamodb:GetItem"}),
+                                               "states:StartExecution", "dynamodb:PutItem", "dynamodb:GetItem"}),
     "GraderFunction": (1024, 15, "GraderRole", set()),
     # ssm:GetParameter: AI 끄기 스위치 파라미터 하나 읽기 (보완 12, G12 시작 승인 2026-12-06)
     "HintFunction": (256, 10, "HintRole", {"dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem",

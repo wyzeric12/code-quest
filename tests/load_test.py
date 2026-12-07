@@ -26,6 +26,10 @@
     --out docs/evidence/load-test.md --jsonl docs/evidence/load-test-baseline.jsonl
   --base URL 을 주면 스택 출력 대신 그 주소를 쓴다 (14번 CloudFront 측정용).
 
+비동기 제출(SubmitMode=async, 보완 23): POST /submissions가 202 QUEUED면 화면처럼 GET /submissions/{id}를
+  --poll-interval초(기본 1) 간격으로 최대 --poll-limit초(기본 30) 조회해 결과를 기다린다. 표의 지연은 접수(202) 왕복,
+  "체감 완료" 표는 접수~결과 시간(sync는 200 왕복 그대로)과 타임아웃 수. 조회 GET도 API 스로틀을 쓴다.
+
 기록: 요청마다 jsonl 한 줄(시나리오, 동시성, 시작 시각 UTC, 지연 ms, HTTP 코드, 응답 status·error, x-cache).
 코드 원문·숨김 테스트는 어디에도 쓰지 않는다. 표준 라이브러리만 쓴다(--stack일 때만 boto3로 스택 출력 읽기).
 """
@@ -80,7 +84,8 @@ def summarize(records, elapsed):
             "other": len(records) - len(ok) - n429 - n5xx,
             "p50": percentile(ok, 50), "p95": percentile(ok, 95), "max": max(ok) if ok else None,
             "rps": round(len(ok) / elapsed, 2) if elapsed > 0 else None, "elapsed_s": round(elapsed, 1),
-            "statuses": statuses, "hint_ms": _hint_ms(records), "cache_hit": cache_hit_rate(records)}
+            "statuses": statuses, "hint_ms": _hint_ms(records), "cache_hit": cache_hit_rate(records),
+            "done": done_summary(records)}
 
 
 def cache_hit_rate(records):
@@ -97,6 +102,20 @@ def _hint_ms(records):
     v = [r["server_ms"]["hint"] for r in records
          if 200 <= r["http"] < 300 and r.get("server_ms") and r["server_ms"].get("hint") is not None]
     return {"first": v[0], "rest_p50": percentile(v[1:], 50), "n": len(v)} if v else None
+
+
+def done_summary(records):
+    """사용자 체감 완료 시간(보완 23). done_ms가 있는 기록(제출)만: sync는 200 왕복, async는 접수~결과(조회 포함).
+    결과를 받은 것만 백분위에 넣고, 타임아웃(SUBMIT_TIMEOUT)은 따로 센다. 제출 기록이 없으면 None."""
+    v = [r for r in records if r.get("done_ms") is not None or r.get("queued")]
+    if not v:
+        return None
+    ok = [r["done_ms"] for r in v if r.get("done_ms") is not None]
+    queued = [r for r in v if r.get("queued")]
+    return {"n": len(v), "done": len(ok), "queued": len(queued),
+            "timeouts": sum(r.get("error") == "SUBMIT_TIMEOUT" for r in v),
+            "p50": percentile(ok, 50), "p95": percentile(ok, 95), "max": max(ok) if ok else None,
+            "polls": sum(r.get("polls", 0) for r in queued), "poll_429": sum(r.get("poll_429", 0) for r in queued)}
 
 
 def plan(scenarios, concurrency, max_requests):
@@ -142,10 +161,11 @@ def http_transport(base, timeout=35):
     return call
 
 
-def local_transport(bank, ids, hint_model):
-    """건식: sim_students.local_api(실제 핸들러)를 같은 모양으로 감싼다. 지연은 여기서 잰다."""
+def local_transport(bank, ids, hint_model, submit_mode="sync"):
+    """건식: sim_students.local_api(실제 핸들러)를 같은 모양으로 감싼다. 지연은 여기서 잰다.
+    submit_mode="async"면 접수 Lambda가 202를 주는 경로(보완 23)를 돈다."""
     from tests.sim_students import local_api
-    api = local_api(bank, ids, hint_model)
+    api = local_api(bank, ids, hint_model, submit_mode=submit_mode)
 
     def call(method, path, body=None):
         t0 = time.perf_counter()
@@ -237,9 +257,23 @@ def request_for(scenario, i, ctx):
 
 
 # ---------------------------------------------------------------- 실행
-def run_cell(call, scenario, concurrency, limit, duration, ctx, gap=0.0, sleep=time.sleep):
+def follow(call, rid, player, poll, sleep):
+    """202 접수 뒤 결과 기다리기(e2e_remote.poll_submission과 같은 규칙). 반환 (status, body, 조회 수, 조회 중 429 수)"""
+    from tests.e2e_remote import poll_submission
+    n429 = [0]
+
+    def get(path):
+        st, b, _, _ = call("GET", path)
+        n429[0] += st == 429
+        return st, b
+    st, b, n = poll_submission(get, rid, player, poll[0], poll[1], sleep)
+    return st, b, n, n429[0]
+
+
+def run_cell(call, scenario, concurrency, limit, duration, ctx, gap=0.0, sleep=time.sleep, poll=(1.0, 30.0)):
     """동시성만큼 일꾼이 요청(gap초씩 쉬며, 기본 쉬지 않음). 요청 수가 limit에 닿거나 duration초가 지나면 멈춘다.
-    429도 다시 보내지 않고 기록."""
+    429도 다시 보내지 않고 기록. 제출이 202면 그 일꾼이 결과까지 기다린 뒤 다음 요청(화면의 학생 한 명과 같게).
+    poll = (조회 간격 초, 최대 초)."""
     lock, counter, records = threading.Lock(), [0], []
     deadline = time.monotonic() + duration
 
@@ -252,12 +286,21 @@ def run_cell(call, scenario, concurrency, limit, duration, ctx, gap=0.0, sleep=t
                 counter[0] += 1
             method, path, body = request_for(scenario, i, ctx)
             started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds")
+            t_req = time.perf_counter()
             st, b, ms, headers = call(method, path, body)
             h = {k.lower(): v for k, v in (headers or {}).items()}
             lat = b.get("latency_ms") if isinstance(b.get("latency_ms"), dict) else {}
             rec = {"scenario": scenario, "concurrency": concurrency, "i": i, "start": started, "ms": ms, "http": st,
                    "status": b.get("status"), "error": b.get("error"), "x_cache": h.get("x-cache"),
                    "server_ms": {k: lat.get(k) for k in ("grade", "hint", "total")} if lat else None}
+            if method == "POST" and path == "/submissions":
+                if st == 202:                           # async: ms = 접수 왕복, done_ms = 접수~결과
+                    fst, fb, polls, p429 = follow(call, b.get("request_id"), body["player_id"], poll, sleep)
+                    rec.update(queued=True, status=fb.get("status"), error=fb.get("error"), polls=polls, poll_429=p429,
+                               final_http=fst,
+                               done_ms=round((time.perf_counter() - t_req) * 1000, 1) if fst == 200 else None)
+                elif 200 <= st < 300:
+                    rec["done_ms"] = ms
             with lock:
                 records.append(rec)
             if gap:
@@ -271,7 +314,7 @@ def run_cell(call, scenario, concurrency, limit, duration, ctx, gap=0.0, sleep=t
     return records, time.perf_counter() - t0
 
 
-def run(call, cells, duration, ctx, log=print, hint_gap=HINT_GAP, cooldown=COOLDOWN, sleep=time.sleep):
+def run(call, cells, duration, ctx, log=print, hint_gap=HINT_GAP, cooldown=COOLDOWN, sleep=time.sleep, poll=(1.0, 30.0)):
     results, all_records = [], []
     for scenario, c, limit in cells:
         if scenario == "submit-pass" and not ctx["passes"]:
@@ -281,10 +324,12 @@ def run(call, cells, duration, ctx, log=print, hint_gap=HINT_GAP, cooldown=COOLD
             log(f"submit-hint 전 {cooldown}초 쉼 (스로틀 버킷 다시 채움)")
             sleep(cooldown)
         recs, elapsed = run_cell(call, scenario, c, limit, 10 ** 6 if hint else duration, ctx,
-                                 gap=hint_gap if hint else 0.0, sleep=sleep)
+                                 gap=hint_gap if hint else 0.0, sleep=sleep, poll=poll)
         s = summarize(recs, elapsed)
+        d = s.get("done")
         log(f"{scenario} ×{c}: 요청 {s['requests']}, 2xx {s['ok']}, 429 {s['429']}, 5xx {s['5xx']}, "
-            f"p95 {s['p95']} ms, {s['rps']}/s")
+            f"p95 {s['p95']} ms, {s['rps']}/s"
+            + (f" | 체감 완료 p95 {d['p95']} ms, 202 {d['queued']}, 타임아웃 {d['timeouts']}" if d else ""))
         results.append((scenario, c, s))
         all_records += recs
     return results, all_records
@@ -322,6 +367,15 @@ def render(label, results, meta):
                  f"{'-' if s.get('cache_hit') is None else str(s['cache_hit']) + '%'} |")
     L += ["", "지연(p50·p95·최대)은 2xx 응답만, 클라이언트(이 컴퓨터)에서 잰 왕복 시간. 2xx/초 = 2xx 수 ÷ 칸 실행 시간. "
           "캐시 적중률 = 응답 헤더 x-cache가 Hit/RefreshHit인 비율(CloudFront 경유일 때만, 아니면 -)."]
+    done = [(sc, c, s["done"]) for sc, c, s in results if s.get("done")]
+    if done:
+        L += ["", "사용자 체감 완료 시간 (보완 23): 제출 버튼부터 결과를 받을 때까지. sync는 200 왕복과 같고, async는 "
+              "202 접수 + 결과 조회(GET /submissions/{id}) 포함이라 조회 간격(기본 1초) 단위로 늘어난다.", "",
+              "| 시나리오 | 동시성 | 제출 | 결과 받음 | 202 접수 | 타임아웃 | 완료 p50 ms | 완료 p95 ms | 완료 최대 ms | 조회 수 | 조회 중 429 |",
+              "|---|---|---|---|---|---|---|---|---|---|---|"]
+        for sc, c, d in done:
+            L.append(f"| {sc} | {c} | {d['n']} | {d['done']} | {d['queued']} | {d['timeouts']} | {_fmt(d['p50'])} | "
+                     f"{_fmt(d['p95'])} | {_fmt(d['max'])} | {d['polls']} | {d['poll_429']} |")
     for scenario, c, s in results:
         h = s.get("hint_ms")
         if scenario == "submit-hint" and h:
@@ -384,6 +438,10 @@ def main(argv=None, transport=None, sleep=time.sleep, log=print):
     ap.add_argument("--region", default=REGION)
     ap.add_argument("--out")
     ap.add_argument("--jsonl")
+    ap.add_argument("--poll-interval", type=float, default=1.0, help="async 결과 조회 간격 초 (화면과 같게 1)")
+    ap.add_argument("--poll-limit", type=float, default=30.0, help="async 결과 조회 최대 초 (화면과 같게 30)")
+    ap.add_argument("--dry-submit-mode", choices=("sync", "async"), default="sync",
+                    help="건식에서 접수 Lambda 방식 (--run에서는 배포된 SubmitMode를 따른다)")
     a = ap.parse_args(argv)
 
     from tests import sim_students as S
@@ -397,7 +455,8 @@ def main(argv=None, transport=None, sleep=time.sleep, log=print):
     cells = plan(scenarios, conc, a.max_requests)
     est = estimate(cells)
     log(f"--run 예상: 요청 최대 {est['total']}건 (준비 {est['setup']} + 측정 {est['main']}, 제출 {est['submissions']}), "
-        f"Bedrock 호출 최대 {est['bedrock_max']}회 (submit-hint 첫 1건 + 재생성 1, 캐시가 있으면 0), 상한 {a.max_total}")
+        f"Bedrock 호출 최대 {est['bedrock_max']}회 (submit-hint 첫 1건 + 재생성 1, 캐시가 있으면 0), 상한 {a.max_total}"
+        f" (async면 제출마다 결과 조회 GET이 더 붙음, 보통 1~3회)")
     if est["total"] > a.max_total:
         log(f"요청 상한 초과: {est['total']} > {a.max_total}. --max-requests·--concurrency를 줄이거나 --max-total을 올리세요.")
         return 2
@@ -427,7 +486,8 @@ def main(argv=None, transport=None, sleep=time.sleep, log=print):
             log(f"매니페스트가 없습니다: {manifest}")
             return 2
         hint_model = counting(S.fake_hint_model)
-        transport = transport or local_transport(bank, S.select(bank.ids(), len(bank.ids())), hint_model)
+        transport = transport or local_transport(bank, S.select(bank.ids(), len(bank.ids())), hint_model,
+                                                 submit_mode=a.dry_submit_mode)
         mode, target, duration = "건식", "로컬 핸들러", a.duration
         run_cells = [(s, c, min(n, DRY_CAP)) for s, c, n in cells]
         a.hint_gap = a.cooldown = 0.0               # 건식은 스로틀이 없다
@@ -440,7 +500,7 @@ def main(argv=None, transport=None, sleep=time.sleep, log=print):
     if "submit-pass" in scenarios and not ctx["passes"]:
         notes.append("submit-pass 건너뜀: build/에 참고 정답 없음")
     results, records = run(transport, run_cells, duration, ctx, log=log, hint_gap=a.hint_gap, cooldown=a.cooldown,
-                           sleep=sleep)
+                           sleep=sleep, poll=(a.poll_interval, a.poll_limit))
     t1 = dt.datetime.now(dt.timezone.utc)
     if hint_model:
         notes.append(f"가짜 힌트 모델 호출 {hint_model.count()}회 (submit-hint는 첫 1건만 모델, 이후 캐시여야 함)")
