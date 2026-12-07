@@ -85,3 +85,6 @@
 | 2026-12-07 | G23-4 | ② sync로 되돌림(안정 우선, 체감 1초·지표 유지). 비교 결과는 발표에 씀. 되돌리기 배포에서 스로틀 10/20 복귀 | docs/evidence/async-before-after.md |
 | 2026-12-07 | G23-4 배포 | 되돌리기 배포 완료(사람): SubmitMode=sync, 스로틀 10/20, UPDATE_COMPLETE | sam deploy |
 | 2026-12-07 | G23-5 | 커밋 승인(23번 변경 전부, config.js·build/·samconfig.toml 제외). push는 사람 | git log |
+| 2026-12-07 | G24-0 | ② 설계 문서만(코드 없음). 사람 1명 결정 — 김민엽 동의는 나중에 받기로 함. 구현 시 plan-changes C37(C29는 이미 사용). Cognito 비용: Essentials·Lite 월 1만 MAU 무료(공식 가격, 12개월 뒤에도 유지), 기본 메일 하루 한도 숫자는 확인 못 함 | docs/login-design.md, docs/roadmap.md |
+| 2026-12-07 | G21-0 | ② 미루기(미실시). 서비스 운영에 필요 없고 공식 보고서 필수 항목인지 확인되지 않음. 보고서·발표 한계에 "다른 계정 재현은 미실시, SAM 템플릿과 릴리스 문서로 재현 가능하게 구성"으로 적음 | docs/next/21 |
+| 2026-12-07 | G24-5 | 커밋 승인(새 문서 2개 + gate-log). push는 사람 | git log |
