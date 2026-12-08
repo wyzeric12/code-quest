@@ -72,7 +72,7 @@ done
 | environment | 보호 규칙 | 시크릿 | 변수 |
 |---|---|---|---|
 | `dev` | 배포 브랜치: `main`만 | `AWS_DEPLOY_ROLE_ARN` = dev 역할 ARN | (저장소 변수를 씀) |
-| `prod` | **승인자 지정(Required reviewers)**, 배포 브랜치: `main`만 | `AWS_DEPLOY_ROLE_ARN` = prod 역할 ARN | (없음. CORS 주소는 템플릿이 웹 버킷 주소로 정함 — W-1) |
+| `prod` | 배포 브랜치: `main`만 (Required reviewers는 private 저장소 무료 요금제에서 불가 → 워크플로가 수동 실행만 허용, C39). 시크릿은 prod를 실제로 배포할 때만 넣는다 | `AWS_DEPLOY_ROLE_ARN` = prod 역할 ARN | (없음. CORS 주소는 템플릿이 웹 버킷 주소로 정함 — W-1) |
 
 저장소 Settings › Secrets and variables › Actions › Variables (저장소 변수)
 
@@ -97,7 +97,8 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
 
 ### 07-5. 확인
 
-- main에 push → Actions 탭에서 `test` → `build` → `deploy-dev`(스모크 5건) → `deploy-prod` 승인 대기.
+- main에 push → Actions 탭에서 `test` → `build` → `deploy-dev`(스모크 5건). `deploy-prod`는 건너뜀(Skipped)으로 보인다.
+- prod는 Actions › deploy › **Run workflow** › 브랜치 `main`, `deploy_prod` 체크 › Run 으로만 (보완 20, C39).
 - `deploy-dev`의 "AWS 역할 위임"에서 `Not authorized to perform sts:AssumeRoleWithWebIdentity`가 나면
   07-1(sub 형식)과 신뢰 정책의 sub 값, environment 이름이 서로 맞는지 본다.
 - 첫 `deploy-prod`는 `cq-prod` 스택을 새로 만든다 (VPC·테이블·버킷 등 dev와 같은 자원이 하나 더 생긴다).
@@ -176,7 +177,7 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
     --llm-report build/candidates-v2/gate-report-v2.jsonl --out docs/evidence/09-mutmut-compare.md --jsonl build/mutmut-compare.jsonl
   ```
 - [ ] q-3. **CI 공격 시험 확인**: main push 후 Actions의 `deploy-dev`에 "원격 공격 시험"이 스모크 다음에 돌고, 아티팩트 `attack-dev`가 남는지.
-  배포 역할(dev)에 추가 권한은 필요 없다 (스모크와 같은 `lambda:InvokeFunction` `cq-dev-grader`). 실패하면 prod 승인 단계가 열리지 않는다
+  배포 역할(dev)에 추가 권한은 필요 없다 (스모크와 같은 `lambda:InvokeFunction` `cq-dev-grader`). 실패하면 prod 단계로 가지 않는다
 - [ ] q-4. **힌트 프롬프트 v2 vs v3 비교** (Bedrock 호출 20~40회, 약 **$0.011~$0.067**, 작업 05 실측으로는 v2 10건 $0.0104라 실제로는 약 $0.02~0.03)
   ```bash
   python -m tests.eval_hints --prompts hint-v2,hint-v3            # 건식: 호출 수·비용 추정만
@@ -234,7 +235,7 @@ gh secret set AWS_DEPLOY_ROLE_ARN --env prod --body "arn:aws:iam::$ACCOUNT_ID:ro
     로컬 파일이 없으므로 `aws s3 sync s3://$BUCKET/problems/v3 build/factory-v3/problems/v3` 후
     `python -m factory.approve --dir build/factory-v3 --version v3 --release r3 --seeds build/seeds --publish --bucket $BUCKET --table cq-dev-Problems`
   - 부르는 API: `lambda:InvokeFunction`(사람 자격 증명). 팩토리 Lambda 자신은 `bedrock:InvokeModel`(생성 모델 1개)·채점 Lambda 호출·seeds/ 읽기·problems/ 쓰기·Problems만
-- [ ] f-5. main push 후 `deploy-prod`(승인 후)에서 "스모크 시험 (prod 배포본)" → "원격 공격 시험 (prod 배포본)"이 돌고 아티팩트 `attack-prod`가 남는지.
+- [ ] f-5. 수동 실행(`deploy_prod` 체크) 후 `deploy-prod`에서 "스모크 시험 (prod 배포본)" → "원격 공격 시험 (prod 배포본)"이 돌고 아티팩트 `attack-prod`가 남는지.
   prod 배포 역할에 추가 권한은 필요 없다 (스모크와 같은 `lambda:InvokeFunction` `cq-prod-grader`). 공격 시험 비용: 채점 Lambda 약 25회(무한 루프 등으로 최대 약 5초씩) — 1센트 미만
 
 ## 웹 화면 S3 정적 호스팅 (2026-11-28)

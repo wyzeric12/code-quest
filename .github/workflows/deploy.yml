@@ -1,10 +1,12 @@
 # 코드 퀘스트 배포 (작업 07)
-#   test → build → deploy-dev(+스모크 +원격 공격 시험) → deploy-prod(사람 승인 +스모크 +원격 공격 시험)
+#   test → build → deploy-dev(+스모크 +원격 공격 시험) → deploy-prod(수동 실행만 +스모크 +원격 공격 시험)
+#   push = dev까지. prod는 Actions 탭 › deploy › Run workflow(main, deploy_prod 체크)로만 (보완 20, plan-changes C39:
+#   private 저장소 + 무료 요금제라 environment 승인 규칙(Required reviewers)을 쓸 수 없음)
 # AWS 접근은 OIDC 역할 위임만 쓴다. 액세스 키를 쓰는 단계는 없다.
 #
 # 사람이 미리 만들 것 (infra/oidc/README.md):
 #   - AWS: GitHub OIDC 공급자, 배포 역할 2개(dev·prod, 신뢰 정책 infra/oidc/trust-*.json)
-#   - GitHub: OIDC sub 형식 변경(repo·context·ref), environment dev·prod(prod는 승인자 지정, main만 배포)
+#   - GitHub: OIDC sub 형식 변경(repo·context·ref), environment dev·prod(main만 배포. prod 승인 규칙은 요금제상 불가 → 수동 실행)
 #   - GitHub environment 시크릿 AWS_DEPLOY_ROLE_ARN (dev·prod 각각), 변수 HINT_MODEL_ID·GEN_MODEL_ID·RELEASE_ID(필수)·HINT_MODEL_LABEL
 #   - (보완 20) 운영값 변수 THROTTLE_RATE·THROTTLE_BURST·HINT_RESERVED_CONCURRENCY·GLOBAL_DAILY_HINT_LIMIT·DAILY_TOKEN_LIMIT·SUBMIT_MODE,
 #     시크릿 ALARM_EMAIL. 비어 있으면 템플릿 기본값으로 배포된다 (알림 구독 사라짐·스로틀 5/10 등) — 지금 운영값을 꼭 넣는다
@@ -16,6 +18,12 @@ on:
   push:
     branches: [main]
   pull_request:            # PR은 test 단계만 (AWS 접근 없음)
+  workflow_dispatch:       # 수동 실행: test → build → dev, deploy_prod를 체크했을 때만 prod (보완 20)
+    inputs:
+      deploy_prod:
+        description: "dev 스모크·공격 시험이 통과하면 prod(cq-prod)까지 배포"
+        type: boolean
+        default: false
 
 permissions:
   contents: read           # 기본은 읽기만. OIDC 토큰은 배포 단계에서만 연다
@@ -54,7 +62,7 @@ jobs:
   build:
     name: sam build
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -164,11 +172,13 @@ jobs:
           retention-days: 30
 
   deploy-prod:
-    name: prod 배포 + 스모크 (사람 승인)
+    name: prod 배포 + 스모크 (수동 실행만)
     needs: deploy-dev
+    # push로는 돌지 않는다: 승인 규칙이 없어 push마다 cq-prod가 생기는 것을 막는다 (C39)
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_prod && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: prod      # 승인자 지정·main만 배포는 GitHub environment 설정. OIDC sub = …:environment:prod:ref:refs/heads/main
+    environment: prod      # main만 배포는 GitHub environment 설정(승인 규칙은 요금제상 없음 → 위 if로 수동 실행만). OIDC sub = …:environment:prod:ref:refs/heads/main
     permissions:
       contents: read
       id-token: write

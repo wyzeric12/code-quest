@@ -381,10 +381,21 @@
 | 승인 | G20-0 (2026-12-07, RELEASE_ID 필수·권한 정책 초안 작성), 시험 `tests/test_workflow.py` w11~w14·p01~p05 |
 | 성격 | 명세 공백 채움 |
 
+### C39. 7장 CI/CD — prod 단계: 수동 승인 → 수동 실행 (작업 20)
+
+| | |
+|---|---|
+| 원본 | 4장 구성도 "[sam deploy dev] --> [스모크 시험 5건] --> [prod(수동 승인)]", 작업 07 GitHub environment `prod` 승인자 지정(Required reviewers) |
+| 바뀐 문장(제안) | main push는 test → build → dev까지만. prod 단계는 `workflow_dispatch`(Actions › Run workflow, 입력 `deploy_prod` 체크, main)일 때만 돌고 dev 스모크·원격 공격 시험을 통과해야 한다. prod environment 시크릿은 prod를 실제로 배포할 때만 넣는다 |
+| 이유 | 저장소가 private이고 GitHub 무료 요금제라 environment 보호 규칙 Required reviewers를 쓸 수 없다(G20-4 사람 확인). 그대로 두면 push마다 승인 없이 cq-prod 스택이 생겨 자원·비용이 두 벌이 된다 |
+| 한계 | 저장소 쓰기 권한이 있으면 누구나 수동 실행할 수 있다(2인 팀). 승인 기록은 GitHub 배포 기록 대신 실행 기록(누가 Run workflow를 눌렀는지)으로 남는다 |
+| 승인 | G20-4 (2026-12-08, 사람 요청), 시험 `tests/test_workflow.py` w15 |
+| 성격 | 구현 설명 ("수동"은 유지, 수단만 승인 규칙 → 수동 실행) |
+
 ## 합계
 
-항목 38개 (C00 파일 권한 1 + 내용 37, C37은 비워 둠). 성격별(항목 하나가 둘 이상일 수 있음):
-구현 설명 16 (C00·C03·C08·C09·C10·C12·C13·C14·C16·C17·C20·C22·C23·C24·C28·C35),
+항목 39개 (C00 파일 권한 1 + 내용 38, C37은 비워 둠). 성격별(항목 하나가 둘 이상일 수 있음):
+구현 설명 17 (C00·C03·C08·C09·C10·C12·C13·C14·C16·C17·C20·C22·C23·C24·C28·C35·C39),
 명세 공백 채움 19 (C01·C02·C05·C06·C07·C10·C15·C16·C19·C21·C24·C26·C27·C29·C30·C31·C33·C34·C38),
 **⚠ 지침과 다른 결정 11항목** (C04·C11·C13·C18·C22·C24·C25·C27·C29·C32·C36. C04·C18은 같은 결정이라 결정으로는 9개: 접수 권한, model_version, 팩토리 Lambda 미배포, 공격 시나리오 CI 분담, EMF stage 차원 값, 접수 Progress 읽기, 힌트 캐시 키·한도 순서, 힌트 SSM 스위치 권한, 힌트 신고 함수·지표 차원·로그 필드, 비동기 제출 모드).
 

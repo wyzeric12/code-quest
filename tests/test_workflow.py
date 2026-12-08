@@ -260,3 +260,16 @@ def test_p05_template_uses_no_managed_policies():
     """배포 역할에 iam:AttachRolePolicy가 없으므로 템플릿도 관리형 정책을 붙이지 않아야 배포된다."""
     tpl = (ROOT / "infra" / "template.yaml").read_text(encoding="utf-8")
     assert "ManagedPolicyArns" not in tpl and "arn:aws:iam::aws:policy" not in tpl
+
+
+def test_w15_prod_only_by_manual_dispatch():
+    """C39: private 저장소 무료 요금제라 prod 승인 규칙이 없다 → push로는 prod를 배포하지 않고 수동 실행만."""
+    disp = TRIGGER["workflow_dispatch"]["inputs"]["deploy_prod"]
+    assert disp["type"] == "boolean" and disp["default"] is False
+    cond = JOBS["deploy-prod"]["if"]
+    assert "github.event_name == 'workflow_dispatch'" in cond and "inputs.deploy_prod" in cond
+    assert "refs/heads/main" in cond and "'push'" not in cond
+    assert "if" not in JOBS["deploy-dev"]                        # dev는 build를 따라 push·수동 실행 모두
+    b = JOBS["build"]["if"]
+    assert "'push'" in b and "'workflow_dispatch'" in b and "refs/heads/main" in b
+    assert "pull_request" in TRIGGER                              # PR은 여전히 test만 (build if가 막음)

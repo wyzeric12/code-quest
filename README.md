@@ -1,6 +1,6 @@
 # 코드 퀘스트
 
-> ⚠ GitHub Actions(OIDC)를 켠 뒤로 **main에 push하면 dev(`cq-dev`)에 자동 배포**돼요 (보완 20). prod 승인 버튼은 누르지 않아요.
+> ⚠ GitHub Actions(OIDC)를 켠 뒤로 **main에 push하면 dev(`cq-dev`)에 자동 배포**돼요 (보완 20). prod는 push로 배포되지 않고 Actions 탭의 수동 실행(`deploy_prod` 체크)으로만 돌아요.
 
 AI가 만든 버그를 잡는 파이썬 디버깅 훈련 서비스 (클라우드 컴퓨팅 기말 팀 프로젝트)
 

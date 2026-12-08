@@ -90,6 +90,9 @@
 | 2026-12-07 | G24-5 | 커밋 승인(새 문서 2개 + gate-log). push는 사람 | git log |
 | 2026-12-07 | G20-0 | ① 진행(사람이 /next 20 요청에서 결정). 선행 13·14 완료 확인. RELEASE_ID 없으면 배포 실패(r1 되돌림 제거), 권한 정책 초안은 에이전트 작성 → plan-changes C38(C37은 로그인용 예약). SubmitMode·DailyTokenLimit도 CI 파라미터에 추가 | .github/workflows/deploy.yml, infra/oidc/ |
 | 2026-12-07 | G20-1 | sub 형식 변경 적용(use_default false, repo·context·ref). use_immutable_subject true → 신뢰 정책 sub를 repo:wyzeric12@270232990/code-quest@1474305335:environment:{dev,prod}:ref:refs/heads/main로 수정. 승인: test_t01 sub 기대값 변경(사람 요청) | infra/oidc/trust-*.json, tests/test_workflow.py |
-| 2026-12-08 | G20-2 | AWS GitHub OIDC 공급자 생성됨(사람) | IAM 콘솔 |
-| 2026-12-08 | G20-3 | 배포 역할 2개(cq-gha-deploy-dev·prod) 생성(사람). 신뢰 정책 새 sub 형식 반영 확인은 사람이 이어서 함 | infra/oidc/ |
+| 2026-12-08 | G20-2 | 정정: 12-07 콘솔 생성은 실제로 안 됨(NoSuchEntity, 목록 비어 있음). 12-08 사람이 CLI create-open-id-connect-provider로 공급자 생성 | aws iam |
+| 2026-12-08 | G20-3 | 정정: 12-07 역할 생성도 안 됨. 12-08 사람이 CLI로 create-role cq-gha-deploy-dev·prod(신뢰 정책 새 sub 형식) + put-role-policy cq-deploy(deploy-dev·prod.json) | infra/oidc/ |
 | 2026-12-08 | G20 커밋 | 커밋 승인(워크플로 파라미터·권한 정책 초안·신뢰 정책 sub·시험·문서). push는 07-4 뒤 사람(push = dev 자동 배포) | git log |
+| 2026-12-08 | G20-4 | private 저장소 + 무료 요금제라 prod environment Required reviewers 불가 → 사람이 prod 환경 시크릿 AWS_DEPLOY_ROLE_ARN 삭제(안전장치), deploy-prod는 workflow_dispatch(deploy_prod 체크)일 때만 실행으로 변경 → plan-changes C39 | .github/workflows/deploy.yml |
+| 2026-12-08 | G20-4 결과 | 변수 9개 확인(RELEASE_ID r3, 스로틀 10/20, 예약 동시성 5, 힌트 상한 1000, 토큰 한도 200000, SUBMIT_MODE sync, 모델 ID 2개), 저장소 시크릿 ALARM_EMAIL, dev 시크릿 AWS_DEPLOY_ROLE_ARN, prod 시크릿 없음(의도) | gh variable/secret list |
+| 2026-12-08 | G20 커밋 2 | 커밋 승인(prod 수동 실행·C39·w15·G20-2~4 기록). push는 사람 = 첫 CI 실행·dev 자동 배포(G20-5) | git log |
