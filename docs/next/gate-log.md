@@ -98,3 +98,9 @@
 | 2026-12-08 | G20 커밋 2 | 커밋 승인(prod 수동 실행·C39·w15·G20-2~4 기록). push는 사람 = 첫 CI 실행·dev 자동 배포(G20-5) | git log |
 | 2026-12-08 | G20-5 | run 47971390204. 1차 deploy-dev 실패(sam deploy CreateChangeSet AlarmEmail 패턴 ValidationError = 시크릿 입력 오류, 스택 변화 없음, OIDC 위임은 성공) → 시크릿 재설정 후 rerun --failed: test 1m26s·build 11s·deploy-dev 1m59s(위임·배포·스모크·원격 공격 통과)·prod Skipped. 경고는 Node.js 20 안내뿐. K1 ① 유지 | docs/evidence/07-ci-first-run.md |
 | 2026-12-08 | G20-6 | 커밋 승인(증거 문서 + gate-log). push는 사람 = dev 자동 배포. push 후 CI run 47973656169 success. 캡처 07-ci-first-run.png(run #19 요약, 계정 번호 없음) 추가 커밋 | git log, docs/evidence/07-ci-first-run.png |
+| 2026-12-08 | G1(26) | 범위 ① 색·모양만(2단 안 함), 글꼴 ② 시스템 글꼴(외부 요청 없음 → privacy.md 수정 불필요). 사람 수정: --line-2 #2A2A2A(약 1.4:1) → #666666(약 3.5:1), 테두리 3:1 기준 → plan-changes C40. 편집기 방법 A(one-dark 6.1.3, ?deps 고정) | app/web/style.css, app/web/app.js |
+| 2026-12-08 | G2(26) 1차 | 사람 확인: 다섯 화면·편집기·포커스·375px 페이지 스크롤 정상, 콘솔은 기존 favicon 404뿐. 고칠 점: 375px 기록 표 칸 찌그러짐 → 모든 표(.table-wrap 안 th·td) white-space: nowrap, 가로 스크롤은 .table-wrap 안에서만 | app/web/style.css |
+| 2026-12-08 | G2(26) 2차 | 사람 요청: 결과 표 "실제" 칸만 줄바꿈(overflow-wrap: anywhere, 최소 16ch). table()에 선택 클래스 인자 추가, 실패 표에 "failed" | app/web/app.js, app/web/style.css |
+| 2026-12-08 | G2(26) 3차 | 사람 확인 끝: 375px 기록 표는 표 안에서만 가로 스크롤, 결과 화면 "실제" 칸 줄바꿈, 페이지 가로 스크롤 없음 → G3 진행 | app/web/style.css |
+| 2026-12-09 | G3(26) | 사람이 웹 게시(publish_web.sh cq-dev)+CloudFront /* 무효화. config.js 변경 없음. https 다섯 화면·휴대폰 확인 정상. 캡처 4장(26-list·problem·result·history), 기록 화면은 복구 코드 위에서 자름 | docs/evidence/26-dark-design/ |
+| 2026-12-09 | G4(26) | 캡처 4장을 브라우저 즐겨찾기·주소창을 잘라 낸 것(2880×1595)으로 교체(사람), 개인 정보 없음 확인. 커밋 승인(7개 항목, config.js·build/·samconfig.toml 제외). push는 사람 = dev 자동 배포 | git log |

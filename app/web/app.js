@@ -90,8 +90,8 @@ const view = () => document.getElementById("app");
 function show(...nodes) { view().replaceChildren(...nodes.flat().filter((n) => n != null && n !== false)); window.scrollTo(0, 0); }
 function notice(text, kind = "error") { return el("p", { class: `notice ${kind}`, role: kind === "error" ? "alert" : "status" }, text); }
 function loading(text = "불러오는 중…") { show(el("p", { class: "muted" }, text)); }
-function table(head, rows) {
-  return el("div", { class: "table-wrap" }, el("table", {},
+function table(head, rows, cls = "") {
+  return el("div", { class: cls ? `table-wrap ${cls}` : "table-wrap" }, el("table", {},
     el("thead", {}, el("tr", {}, head.map((h) => el("th", {}, h)))),
     el("tbody", {}, rows.map((r) => el("tr", {}, r.map((c) => el("td", {}, c)))))));
 }
@@ -112,11 +112,18 @@ function nav(active) {
 // ---------------------------------------------------------------- 편집기 (CodeMirror 6, 실패하면 textarea)
 async function makeEditor(parent, doc) {
   try {
-    const [{ EditorView, basicSetup }, { python }] = await Promise.all([
-      import("https://esm.sh/codemirror@6.0.1"),
-      import("https://esm.sh/@codemirror/lang-python@6.1.6"),
+    // 세 패키지가 state·view·language를 한 벌만 쓰도록 같은 deps로 고정한다 ("multiple instances" 방지)
+    const [{ EditorView, basicSetup }, { python }, { oneDark }] = await Promise.all([
+      import("https://esm.sh/codemirror@6.0.1?deps=@codemirror/state@6.7.6,@codemirror/view@6.44.2,@codemirror/language@6.13.1"),
+      import("https://esm.sh/@codemirror/lang-python@6.1.6?deps=@codemirror/state@6.7.6,@codemirror/view@6.44.2,@codemirror/language@6.13.1"),
+      import("https://esm.sh/@codemirror/theme-one-dark@6.1.3?deps=@codemirror/state@6.7.6,@codemirror/view@6.44.2,@codemirror/language@6.13.1"),
     ]);
-    const v = new EditorView({ doc, extensions: [basicSetup, python()], parent });
+    // 다크 테마(작업 26): 바탕은 --card에 맞추고 줄 번호는 --muted(#8B8B8B, #6B6B6B 이상). 색은 style.css 변수만 쓴다
+    const fit = EditorView.theme({
+      "&": { backgroundColor: "var(--card)" },
+      ".cm-gutters": { backgroundColor: "var(--card)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
+    }, { dark: true });
+    const v = new EditorView({ doc, extensions: [basicSetup, python(), oneDark, fit], parent });
     return { get: () => v.state.doc.toString() };
   } catch {
     const ta = el("textarea", { class: "code-fallback", spellcheck: "false", "aria-label": "코드 편집기" });
@@ -269,7 +276,7 @@ function resultBlock(r, { live = false, onHint2 = null, level = 1 } = {}) {
   if (r.status === "MEMORY_LIMIT") parts.push(notice("메모리를 너무 많이 썼어요.", "warn"));
   if ((r.failed_public || []).length) {
     parts.push(el("h3", {}, "틀린 공개 테스트"),
-      table(["입력", "기대값", "실제"], r.failed_public.map((f) => [argsText(f.args), fmt(f.expected), f.error ? `오류: ${f.error}` : actualText(f)])));
+      table(["입력", "기대값", "실제"], r.failed_public.map((f) => [argsText(f.args), fmt(f.expected), f.error ? `오류: ${f.error}` : actualText(f)]), "failed"));
   } else if (!passed && hidden.total && hidden.passed < hidden.total) {
     parts.push(notice("공개 테스트는 모두 통과했지만 숨김 테스트 일부가 틀렸어요. 경계값이나 특이한 입력을 생각해 보세요.", "info"));
   }
