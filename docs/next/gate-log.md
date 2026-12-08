@@ -96,3 +96,5 @@
 | 2026-12-08 | G20-4 | private 저장소 + 무료 요금제라 prod environment Required reviewers 불가 → 사람이 prod 환경 시크릿 AWS_DEPLOY_ROLE_ARN 삭제(안전장치), deploy-prod는 workflow_dispatch(deploy_prod 체크)일 때만 실행으로 변경 → plan-changes C39 | .github/workflows/deploy.yml |
 | 2026-12-08 | G20-4 결과 | 변수 9개 확인(RELEASE_ID r3, 스로틀 10/20, 예약 동시성 5, 힌트 상한 1000, 토큰 한도 200000, SUBMIT_MODE sync, 모델 ID 2개), 저장소 시크릿 ALARM_EMAIL, dev 시크릿 AWS_DEPLOY_ROLE_ARN, prod 시크릿 없음(의도) | gh variable/secret list |
 | 2026-12-08 | G20 커밋 2 | 커밋 승인(prod 수동 실행·C39·w15·G20-2~4 기록). push는 사람 = 첫 CI 실행·dev 자동 배포(G20-5) | git log |
+| 2026-12-08 | G20-5 | run 47971390204. 1차 deploy-dev 실패(sam deploy CreateChangeSet AlarmEmail 패턴 ValidationError = 시크릿 입력 오류, 스택 변화 없음, OIDC 위임은 성공) → 시크릿 재설정 후 rerun --failed: test 1m26s·build 11s·deploy-dev 1m59s(위임·배포·스모크·원격 공격 통과)·prod Skipped. 경고는 Node.js 20 안내뿐. K1 ① 유지 | docs/evidence/07-ci-first-run.md |
+| 2026-12-08 | G20-6 | 커밋 승인(증거 문서 + gate-log). push는 사람 = dev 자동 배포 | git log |
