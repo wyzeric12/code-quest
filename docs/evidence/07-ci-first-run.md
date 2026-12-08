@@ -47,7 +47,13 @@
 
 ## 캡처
 
-(사람이 넣기: Actions 실행 요약 화면, deploy-dev 단계 목록. 계정 번호·역할 ARN은 가린다)
+![CI 첫 실행 요약 — run #19, 2차 시도 Success](07-ci-first-run.png)
+
+Actions 실행 요약 화면(run #19 = run ID 47971390204, 2차 시도 `Latest #2`, 커밋 `28aa9c0`): 시험 1m26s → sam build 11s → dev 배포 + 스모크 1m59s 성공, prod 배포 Skipped(수동 실행만). 경고 1건은 Node.js 20 지원 종료 안내, 아티팩트 `attack-dev`(원격 공격 시험 결과). 계정 번호 없음.
+
+## 다음 push
+
+- 증거 문서 커밋(`e5c62de`) push 후 CI run 47973656169도 success — push = dev 자동 배포가 두 번째에도 정상.
 
 ## 이후 운영
 
