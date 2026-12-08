@@ -14,6 +14,8 @@ WF = yaml.safe_load(WF_TEXT)
 TRIGGER = WF.get("on", WF.get(True))          # PyYAML은 키 on을 True로 읽는다
 JOBS = WF["jobs"]
 REPO = "wyzeric12/code-quest"
+# G20-1: 저장소에 use_immutable_subject가 켜져 있어 sub의 repo 부분은 "소유자@사용자ID/저장소@저장소ID"
+REPO_SUBJECT = "wyzeric12@270232990/code-quest@1474305335"
 
 
 def steps(job):
@@ -94,7 +96,7 @@ def test_t01_trust_policy_limited_to_repo_env_main(env):
     assert set(cond) == {"StringEquals"}                                 # 와일드카드(StringLike) 없이 정확히 일치
     assert cond["StringEquals"] == {
         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub": f"repo:{REPO}:environment:{env}:ref:refs/heads/main",
+        "token.actions.githubusercontent.com:sub": f"repo:{REPO_SUBJECT}:environment:{env}:ref:refs/heads/main",
     }
     # 워크플로의 environment 이름과 신뢰 정책이 맞물린다
     assert JOBS[f"deploy-{env}"]["environment"] == env
@@ -158,3 +160,103 @@ def test_w10_deploy_passes_factory_and_label_parameters(job):
     assert '"GenModelId=$GEN_MODEL_ID"' in dep["run"] and 'test -n "$GEN_MODEL_ID"' in dep["run"]
     assert '"HintModelLabel=${HINT_MODEL_LABEL:-claude-haiku-4.5}"' in dep["run"]
     assert dep["env"]["GEN_MODEL_ID"] == "${{ vars.GEN_MODEL_ID }}"
+
+
+# ---- 보완 20: CI 배포가 사람이 넘기던 운영값을 템플릿 기본값으로 되돌리지 않게 -------------------------
+OPTIONAL_PARAMS = {                     # 템플릿 파라미터 → GitHub 변수·시크릿 이름
+    "ThrottleRate": "vars.THROTTLE_RATE",
+    "ThrottleBurst": "vars.THROTTLE_BURST",
+    "HintReservedConcurrency": "vars.HINT_RESERVED_CONCURRENCY",
+    "GlobalDailyHintLimit": "vars.GLOBAL_DAILY_HINT_LIMIT",
+    "DailyTokenLimit": "vars.DAILY_TOKEN_LIMIT",
+    "SubmitMode": "vars.SUBMIT_MODE",
+    "AlarmEmail": "secrets.ALARM_EMAIL",
+}
+
+
+def _deploy_step(job):
+    return next(s for s in steps(job) if s.get("name") == "sam deploy")
+
+
+@pytest.mark.parametrize("job", ["deploy-dev", "deploy-prod"])
+def test_w11_operating_parameters_passed_only_when_set(job):
+    dep = _deploy_step(job)
+    run, env = dep["run"], dep["env"]
+    for param, src in OPTIONAL_PARAMS.items():
+        name = src.split(".", 1)[1]
+        assert env[name] == "${{ " + src + " }}", param
+        assert f'opt {param} "${name}" {name}' in run, param
+    # 비어 있으면 넘기지 않는다: opt()는 값이 있을 때만 params에 더하고, 없으면 경고만
+    assert 'opt() { if [ -n "$2" ]; then params+=("$1=$2"); else echo "::warning::' in run
+    assert '--parameter-overrides "${params[@]}"' in run
+
+
+def test_w12_alarm_email_is_secret_not_variable():
+    assert "vars.ALARM_EMAIL" not in WF_TEXT and "secrets.ALARM_EMAIL" in WF_TEXT
+    assert not re.search(r"[^@\s'\"]+@[^@\s'\"]+\.[a-z]{2,}", WF_TEXT)    # 이메일 주소를 적지 않는다
+
+
+@pytest.mark.parametrize("job", ["deploy-dev", "deploy-prod"])
+def test_w13_release_id_required_no_r1_fallback(job):
+    run = _deploy_step(job)["run"]
+    assert 'test -n "$RELEASE_ID"' in run and '"ReleaseId=$RELEASE_ID"' in run
+    assert ":-r1" not in run                                               # 비면 r1(5문제)로 돌아가던 기본값 제거
+
+
+def test_w14_optional_params_exist_in_template():
+    tpl = (ROOT / "infra" / "template.yaml").read_text(encoding="utf-8")
+    params = tpl.split("\nParameters:\n", 1)[1].split("\nConditions:\n", 1)[0]
+    declared = set(re.findall(r"^  (\w+):$", params, re.M))
+    passed = set(OPTIONAL_PARAMS) | {"Stage", "HintModelId", "HintModelLabel", "GenModelId", "ReleaseId"}
+    assert passed == declared                       # 템플릿 파라미터를 새로 만들면 CI에도 넘기도록 여기서 걸린다
+
+
+# ---- 보완 20: 배포 역할 권한 정책 (infra/oidc/deploy-*.json) -----------------------------------------
+def _policy(env):
+    return json.loads((ROOT / "infra" / "oidc" / f"deploy-{env}.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("env", ["dev", "prod"])
+def test_p01_no_admin_no_gateways_no_managed_policy_attach(env):
+    for st in _policy(env)["Statement"]:
+        assert st["Effect"] == "Allow"
+        acts = [st["Action"]] if isinstance(st["Action"], str) else st["Action"]
+        for a in acts:
+            assert a != "*" and not a.endswith(":*"), a                    # 서비스 전체 허용 없음
+            assert a not in ("iam:AttachRolePolicy", "iam:CreatePolicy", "iam:CreateUser", "iam:CreateAccessKey"), a
+            assert "Gateway" not in a and "VpcEndpoint" not in a, a        # NAT·인터넷 게이트웨이 만들 수 없음
+            assert not a.startswith("bedrock:"), a                          # 배포 역할은 모델을 부르지 않는다
+
+
+@pytest.mark.parametrize("env", ["dev", "prod"])
+def test_p02_star_resource_only_where_ids_unknown_and_region_pinned(env):
+    """Resource "*"는 EC2(생성 전 ID 모름)·읽기 전용·상태 머신 로그 전달(리소스 단위 권한 없음)에만, 리전 고정."""
+    stars = [st for st in _policy(env)["Statement"] if st["Resource"] == "*"]
+    assert {st["Sid"] for st in stars} == {"GraderVpcIdsUnknownBeforeCreateNoGateways", "ReadOnlyAndVendedLogsNoResourceLevel"}
+    for st in stars:
+        assert st["Condition"] == {"StringEquals": {"aws:RequestedRegion": "ap-northeast-2"}}
+        assert all(a.startswith(("ec2:", "logs:", "cloudwatch:Describe", "cloudformation:GetTemplateSummary",
+                                 "cloudformation:ValidateTemplate")) for a in st["Action"])
+
+
+@pytest.mark.parametrize("env", ["dev", "prod"])
+def test_p03_scoped_to_own_stack(env):
+    text = json.dumps(_policy(env))
+    other = "prod" if env == "dev" else "dev"
+    assert f"cq-{other}" not in text                                         # dev 역할은 prod 자원을 못 건드린다
+    assert "ACCOUNT_ID" in text and not re.search(r"\b\d{12}\b", text)       # 계정 번호는 만들 때만 바꾼다
+    pr = next(st for st in _policy(env)["Statement"] if st["Action"] == "iam:PassRole")
+    assert pr["Resource"] == f"arn:aws:iam::ACCOUNT_ID:role/cq-{env}-*"
+    assert set(pr["Condition"]["StringEquals"]["iam:PassedToService"]) == {"lambda.amazonaws.com", "states.amazonaws.com"}
+    lam = next(st for st in _policy(env)["Statement"] if st["Sid"] == "LambdaFunctions")
+    assert lam["Resource"] == f"arn:aws:lambda:ap-northeast-2:ACCOUNT_ID:function:cq-{env}-*"   # 스모크·공격 시험 호출 포함
+
+
+def test_p04_dev_and_prod_policies_differ_only_by_stack_name():
+    assert json.dumps(_policy("dev")).replace("cq-dev", "cq-prod") == json.dumps(_policy("prod"))
+
+
+def test_p05_template_uses_no_managed_policies():
+    """배포 역할에 iam:AttachRolePolicy가 없으므로 템플릿도 관리형 정책을 붙이지 않아야 배포된다."""
+    tpl = (ROOT / "infra" / "template.yaml").read_text(encoding="utf-8")
+    assert "ManagedPolicyArns" not in tpl and "arn:aws:iam::aws:policy" not in tpl

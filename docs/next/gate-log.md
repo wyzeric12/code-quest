@@ -88,3 +88,8 @@
 | 2026-12-07 | G24-0 | ② 설계 문서만(코드 없음). 사람 1명 결정 — 김민엽 동의는 나중에 받기로 함. 구현 시 plan-changes C37(C29는 이미 사용). Cognito 비용: Essentials·Lite 월 1만 MAU 무료(공식 가격, 12개월 뒤에도 유지), 기본 메일 하루 한도 숫자는 확인 못 함 | docs/login-design.md, docs/roadmap.md |
 | 2026-12-07 | G21-0 | ② 미루기(미실시). 서비스 운영에 필요 없고 공식 보고서 필수 항목인지 확인되지 않음. 보고서·발표 한계에 "다른 계정 재현은 미실시, SAM 템플릿과 릴리스 문서로 재현 가능하게 구성"으로 적음 | docs/next/21 |
 | 2026-12-07 | G24-5 | 커밋 승인(새 문서 2개 + gate-log). push는 사람 | git log |
+| 2026-12-07 | G20-0 | ① 진행(사람이 /next 20 요청에서 결정). 선행 13·14 완료 확인. RELEASE_ID 없으면 배포 실패(r1 되돌림 제거), 권한 정책 초안은 에이전트 작성 → plan-changes C38(C37은 로그인용 예약). SubmitMode·DailyTokenLimit도 CI 파라미터에 추가 | .github/workflows/deploy.yml, infra/oidc/ |
+| 2026-12-07 | G20-1 | sub 형식 변경 적용(use_default false, repo·context·ref). use_immutable_subject true → 신뢰 정책 sub를 repo:wyzeric12@270232990/code-quest@1474305335:environment:{dev,prod}:ref:refs/heads/main로 수정. 승인: test_t01 sub 기대값 변경(사람 요청) | infra/oidc/trust-*.json, tests/test_workflow.py |
+| 2026-12-08 | G20-2 | AWS GitHub OIDC 공급자 생성됨(사람) | IAM 콘솔 |
+| 2026-12-08 | G20-3 | 배포 역할 2개(cq-gha-deploy-dev·prod) 생성(사람). 신뢰 정책 새 sub 형식 반영 확인은 사람이 이어서 함 | infra/oidc/ |
+| 2026-12-08 | G20 커밋 | 커밋 승인(워크플로 파라미터·권한 정책 초안·신뢰 정책 sub·시험·문서). push는 07-4 뒤 사람(push = dev 자동 배포) | git log |

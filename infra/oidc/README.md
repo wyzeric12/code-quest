@@ -8,14 +8,24 @@
 
 | 파일 | 역할(예) | 허용하는 OIDC sub (정확히 일치) |
 |---|---|---|
-| `trust-dev.json` | `cq-gha-deploy-dev` | `repo:wyzeric12/code-quest:environment:dev:ref:refs/heads/main` |
-| `trust-prod.json` | `cq-gha-deploy-prod` | `repo:wyzeric12/code-quest:environment:prod:ref:refs/heads/main` |
+| `trust-dev.json` | `cq-gha-deploy-dev` | `repo:wyzeric12@270232990/code-quest@1474305335:environment:dev:ref:refs/heads/main` |
+| `trust-prod.json` | `cq-gha-deploy-prod` | `repo:wyzeric12@270232990/code-quest@1474305335:environment:prod:ref:refs/heads/main` |
 
 이 sub 형식은 저장소 OIDC sub 형식을 `repo`·`context`·`ref`로 바꾼 뒤에만 나온다 (`docs/human-todo.md` 07-1).
+저장소에 `use_immutable_subject: true`가 켜져 있어 `repo` 부분이 `소유자@사용자ID/저장소@저장소ID` 형식이다 (G20-1, 사용자 ID 270232990, 저장소 ID 1474305335 — 공개 ID라 비밀 아님). 저장소 이름을 바꾸거나 옮겨도 ID는 그대로라 신뢰 정책이 다른 저장소에 열리지 않는다.
 
 ## 배포 역할 권한 범위
 
-권한 정책 JSON은 작업 07 범위 밖이라 작성하지 않았다. 워크플로가 실제로 하는 일과 필요한 권한 범위:
+권한 정책 초안: `deploy-dev.json`·`deploy-prod.json` (보완 20, `docs/plan-changes.md` C38). 둘은 스택 이름(`cq-dev`/`cq-prod`)만 다르다.
+
+- 이름을 정할 수 있는 자원은 스택 이름 접두사로 묶었다: CloudFormation 스택, Lambda `cq-dev-*`(스모크·공격 시험 호출 포함), IAM 역할 `cq-dev-*`, 테이블, 버킷, 상태 머신, 로그 그룹, SNS, 경보, SSM `/cq-dev/*`.
+- `iam:PassRole`은 `cq-dev-*` 역할을 Lambda·Step Functions에 넘길 때만. `iam:AttachRolePolicy`(관리형 정책 붙이기)는 없다 — 템플릿이 인라인 정책만 쓴다.
+- `Resource: "*"`(리전 고정) 두 묶음: EC2 VPC·서브넷·보안 그룹 만들기(만들기 전에는 ID를 모름, **게이트웨이·엔드포인트 동작은 없음** → NAT를 만들 수 없음), 읽기 전용 Describe·상태 머신 로그 전달(`logs:*LogDelivery`, 리소스 단위 권한 없음).
+- API Gateway(`/restapis/*`)·CloudFront(`distribution/*` 등)는 ID가 만들 때 정해져 계정 안 전체로 열려 있다.
+- **한계**: 배포 역할이 `cq-dev-*` 역할에 인라인 정책을 쓸 수 있으므로, 이 역할을 쓰는 사람(= main에 push할 수 있는 사람)은 그 Lambda에 넓은 권한을 줄 수 있다. 신뢰 정책이 "이 저장소 + environment + main"으로만 열리는 것이 이 위험의 경계다.
+- 처음 실행에서 `AccessDenied`가 나면 오류의 Action 한 줄만 그 묶음에 더한다.
+
+워크플로가 실제로 하는 일과 필요한 권한 범위:
 
 | 단계 | 하는 일 | 필요한 권한 범위 |
 |---|---|---|

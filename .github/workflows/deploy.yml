@@ -5,7 +5,10 @@
 # 사람이 미리 만들 것 (infra/oidc/README.md):
 #   - AWS: GitHub OIDC 공급자, 배포 역할 2개(dev·prod, 신뢰 정책 infra/oidc/trust-*.json)
 #   - GitHub: OIDC sub 형식 변경(repo·context·ref), environment dev·prod(prod는 승인자 지정, main만 배포)
-#   - GitHub environment 시크릿 AWS_DEPLOY_ROLE_ARN (dev·prod 각각), 변수 HINT_MODEL_ID·GEN_MODEL_ID(필수)·HINT_MODEL_LABEL·RELEASE_ID
+#   - GitHub environment 시크릿 AWS_DEPLOY_ROLE_ARN (dev·prod 각각), 변수 HINT_MODEL_ID·GEN_MODEL_ID·RELEASE_ID(필수)·HINT_MODEL_LABEL
+#   - (보완 20) 운영값 변수 THROTTLE_RATE·THROTTLE_BURST·HINT_RESERVED_CONCURRENCY·GLOBAL_DAILY_HINT_LIMIT·DAILY_TOKEN_LIMIT·SUBMIT_MODE,
+#     시크릿 ALARM_EMAIL. 비어 있으면 템플릿 기본값으로 배포된다 (알림 구독 사라짐·스로틀 5/10 등) — 지금 운영값을 꼭 넣는다
+#   - 권한 정책: infra/oidc/deploy-dev.json·deploy-prod.json
 #     (CORS 허용 주소는 템플릿이 웹 버킷 주소로 정한다. 예전 변수 ALLOWED_ORIGIN은 쓰지 않음)
 name: deploy
 
@@ -79,7 +82,7 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment: dev       # OIDC sub = repo:…:environment:dev:ref:refs/heads/main
+    environment: dev       # OIDC sub = repo:wyzeric12@…/code-quest@…:environment:dev:ref:refs/heads/main (infra/oidc/trust-dev.json)
     permissions:
       contents: read
       id-token: write      # OIDC 토큰 발급 (이 단계에서만)
@@ -111,16 +114,35 @@ jobs:
           HINT_MODEL_LABEL: ${{ vars.HINT_MODEL_LABEL }}
           GEN_MODEL_ID: ${{ vars.GEN_MODEL_ID }}
           RELEASE_ID: ${{ vars.RELEASE_ID }}
+          # 보완 20: 사람이 배포 명령으로 넘기던 운영값. 비어 있으면 넘기지 않는다(= 템플릿 기본값, 경고만 남김)
+          THROTTLE_RATE: ${{ vars.THROTTLE_RATE }}
+          THROTTLE_BURST: ${{ vars.THROTTLE_BURST }}
+          HINT_RESERVED_CONCURRENCY: ${{ vars.HINT_RESERVED_CONCURRENCY }}
+          GLOBAL_DAILY_HINT_LIMIT: ${{ vars.GLOBAL_DAILY_HINT_LIMIT }}
+          DAILY_TOKEN_LIMIT: ${{ vars.DAILY_TOKEN_LIMIT }}
+          SUBMIT_MODE: ${{ vars.SUBMIT_MODE }}
+          ALARM_EMAIL: ${{ secrets.ALARM_EMAIL }}    # 시크릿: 로그에는 ***로 가려진다
         run: |
           test -n "$HINT_MODEL_ID" || { echo "변수 HINT_MODEL_ID가 없습니다"; exit 1; }
           test -n "$GEN_MODEL_ID" || { echo "변수 GEN_MODEL_ID가 없습니다 (팩토리 Lambda 생성 모델)"; exit 1; }
+          # 비어 있으면 템플릿 기본값 r1(5문제)로 돌아가므로 배포하지 않는다 (G20 결정)
+          test -n "$RELEASE_ID" || { echo "변수 RELEASE_ID가 없습니다 (예: r3)"; exit 1; }
+          params=("Stage=$STAGE" "HintModelId=$HINT_MODEL_ID" \
+            "HintModelLabel=${HINT_MODEL_LABEL:-claude-haiku-4.5}" "GenModelId=$GEN_MODEL_ID" \
+            "ReleaseId=$RELEASE_ID")
+          opt() { if [ -n "$2" ]; then params+=("$1=$2"); else echo "::warning::$3 없음 → $1 템플릿 기본값"; fi; }
+          opt ThrottleRate "$THROTTLE_RATE" THROTTLE_RATE
+          opt ThrottleBurst "$THROTTLE_BURST" THROTTLE_BURST
+          opt HintReservedConcurrency "$HINT_RESERVED_CONCURRENCY" HINT_RESERVED_CONCURRENCY
+          opt GlobalDailyHintLimit "$GLOBAL_DAILY_HINT_LIMIT" GLOBAL_DAILY_HINT_LIMIT
+          opt DailyTokenLimit "$DAILY_TOKEN_LIMIT" DAILY_TOKEN_LIMIT
+          opt SubmitMode "$SUBMIT_MODE" SUBMIT_MODE
+          opt AlarmEmail "$ALARM_EMAIL" ALARM_EMAIL
           sam deploy \
             --stack-name "$STACK" --region "$AWS_REGION" \
             --capabilities CAPABILITY_IAM --resolve-s3 \
             --no-confirm-changeset --no-fail-on-empty-changeset \
-            --parameter-overrides "Stage=$STAGE" "HintModelId=$HINT_MODEL_ID" \
-              "HintModelLabel=${HINT_MODEL_LABEL:-claude-haiku-4.5}" "GenModelId=$GEN_MODEL_ID" \
-              "ReleaseId=${RELEASE_ID:-r1}"
+            --parameter-overrides "${params[@]}"
       - name: 스모크 시험 (실패하면 여기서 중단, prod로 넘어가지 않음)
         run: |
           python -m pip install boto3
@@ -178,16 +200,35 @@ jobs:
           HINT_MODEL_LABEL: ${{ vars.HINT_MODEL_LABEL }}
           GEN_MODEL_ID: ${{ vars.GEN_MODEL_ID }}
           RELEASE_ID: ${{ vars.RELEASE_ID }}
+          # 보완 20: 사람이 배포 명령으로 넘기던 운영값. 비어 있으면 넘기지 않는다(= 템플릿 기본값, 경고만 남김)
+          THROTTLE_RATE: ${{ vars.THROTTLE_RATE }}
+          THROTTLE_BURST: ${{ vars.THROTTLE_BURST }}
+          HINT_RESERVED_CONCURRENCY: ${{ vars.HINT_RESERVED_CONCURRENCY }}
+          GLOBAL_DAILY_HINT_LIMIT: ${{ vars.GLOBAL_DAILY_HINT_LIMIT }}
+          DAILY_TOKEN_LIMIT: ${{ vars.DAILY_TOKEN_LIMIT }}
+          SUBMIT_MODE: ${{ vars.SUBMIT_MODE }}
+          ALARM_EMAIL: ${{ secrets.ALARM_EMAIL }}    # 시크릿: 로그에는 ***로 가려진다
         run: |
           test -n "$HINT_MODEL_ID" || { echo "변수 HINT_MODEL_ID가 없습니다"; exit 1; }
           test -n "$GEN_MODEL_ID" || { echo "변수 GEN_MODEL_ID가 없습니다 (팩토리 Lambda 생성 모델)"; exit 1; }
+          # 비어 있으면 템플릿 기본값 r1(5문제)로 돌아가므로 배포하지 않는다 (G20 결정)
+          test -n "$RELEASE_ID" || { echo "변수 RELEASE_ID가 없습니다 (예: r3)"; exit 1; }
+          params=("Stage=$STAGE" "HintModelId=$HINT_MODEL_ID" \
+            "HintModelLabel=${HINT_MODEL_LABEL:-claude-haiku-4.5}" "GenModelId=$GEN_MODEL_ID" \
+            "ReleaseId=$RELEASE_ID")
+          opt() { if [ -n "$2" ]; then params+=("$1=$2"); else echo "::warning::$3 없음 → $1 템플릿 기본값"; fi; }
+          opt ThrottleRate "$THROTTLE_RATE" THROTTLE_RATE
+          opt ThrottleBurst "$THROTTLE_BURST" THROTTLE_BURST
+          opt HintReservedConcurrency "$HINT_RESERVED_CONCURRENCY" HINT_RESERVED_CONCURRENCY
+          opt GlobalDailyHintLimit "$GLOBAL_DAILY_HINT_LIMIT" GLOBAL_DAILY_HINT_LIMIT
+          opt DailyTokenLimit "$DAILY_TOKEN_LIMIT" DAILY_TOKEN_LIMIT
+          opt SubmitMode "$SUBMIT_MODE" SUBMIT_MODE
+          opt AlarmEmail "$ALARM_EMAIL" ALARM_EMAIL
           sam deploy \
             --stack-name "$STACK" --region "$AWS_REGION" \
             --capabilities CAPABILITY_IAM --resolve-s3 \
             --no-confirm-changeset --no-fail-on-empty-changeset \
-            --parameter-overrides "Stage=$STAGE" "HintModelId=$HINT_MODEL_ID" \
-              "HintModelLabel=${HINT_MODEL_LABEL:-claude-haiku-4.5}" "GenModelId=$GEN_MODEL_ID" \
-              "ReleaseId=${RELEASE_ID:-r1}"
+            --parameter-overrides "${params[@]}"
       - name: 스모크 시험 (prod 배포본)
         run: |
           python -m pip install boto3

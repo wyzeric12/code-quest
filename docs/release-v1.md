@@ -69,7 +69,7 @@ cd infra && sam build && sam deploy --stack-name cq-dev --region ap-northeast-2 
   && cd ..
 ```
 
-작업 07(GitHub Actions)이 설정돼 있으면 main push로도 같은 배포가 돈다 (저장소 변수 `RELEASE_ID`가 비었으면 `r1`).
+작업 07(GitHub Actions)이 설정돼 있으면 main push로도 같은 배포가 돈다 (저장소 변수 `RELEASE_ID`가 비었으면 배포 실패 — 보완 20).
 
 ### 1-3. 배포 후 확인 (읽기 전용)
 

@@ -25,7 +25,8 @@ gh api -X PUT repos/wyzeric12/code-quest/actions/oidc/customization/sub \
 gh api repos/wyzeric12/code-quest/actions/oidc/customization/sub     # 확인
 ```
 
-바뀐 뒤 토큰의 sub: `repo:wyzeric12/code-quest:environment:dev:ref:refs/heads/main` (prod는 `environment:prod`).
+바뀐 뒤 토큰의 sub: `repo:wyzeric12@270232990/code-quest@1474305335:environment:dev:ref:refs/heads/main` (prod는 `environment:prod`).
+확인 출력에 `"use_immutable_subject": true`가 있으면 `repo` 부분이 `소유자@사용자ID/저장소@저장소ID`다 (`sub_claim_prefix`에 보임). 신뢰 정책 `infra/oidc/trust-*.json`의 sub가 이 형식과 같아야 한다 (G20-1).
 
 ### 07-2. AWS: GitHub OIDC 공급자 (계정 단위, 한 번)
 
@@ -55,7 +56,14 @@ done
 
 #### 권한 정책
 
-권한 범위 표는 `infra/oidc/README.md`의 "배포 역할 권한 범위"를 보고 사람이 정책을 만든다. `"Action": "*"`·`AdministratorAccess` 금지.
+`infra/oidc/deploy-dev.json`·`deploy-prod.json` (보완 20 초안, 설명은 `infra/oidc/README.md`). `ACCOUNT_ID`만 바꿔 인라인 정책으로 붙인다.
+
+```bash
+for e in dev prod; do
+  sed "s/ACCOUNT_ID/$ACCOUNT_ID/" deploy-$e.json > /tmp/deploy-$e.json
+  aws iam put-role-policy --role-name cq-gha-deploy-$e --policy-name cq-deploy --policy-document file:///tmp/deploy-$e.json
+done
+```
 
 ### 07-4. GitHub: environment와 시크릿·변수
 
@@ -71,7 +79,14 @@ done
 | 변수 | 값 (예) |
 |---|---|
 | `HINT_MODEL_ID` | `global.anthropic.claude-haiku-4-5-20251001-v1:0` (필수) |
-| `RELEASE_ID` | `r1` (없으면 `r1`) |
+| `GEN_MODEL_ID` | `global.anthropic.claude-haiku-4-5-20251001-v1:0` (필수) |
+| `RELEASE_ID` | 지금 릴리스 `r3` (**필수**. 보완 20부터 없으면 배포 실패 — 예전에는 `r1`로 되돌아갔다) |
+| `THROTTLE_RATE` · `THROTTLE_BURST` | 지금 운영값 `10` · `20` (없으면 템플릿 기본값 5·10) |
+| `HINT_RESERVED_CONCURRENCY` | `5` (없으면 0 = 예약 안 함) |
+| `GLOBAL_DAILY_HINT_LIMIT` · `DAILY_TOKEN_LIMIT` | `1000` · `200000` (템플릿 기본값과 같음, 바꿀 때만) |
+| `SUBMIT_MODE` | `sync` (보완 23, 기본값과 같음. `async`로 바꾸면 push만으로 전환된다) |
+
+시크릿(저장소 Secrets 탭): `ALARM_EMAIL` = 경보 받을 이메일. **없으면 CI 배포 때 메일 구독이 지워진다** (보완 20).
 | ~~`ALLOWED_ORIGIN`~~ | 2026-11-28 폐지 (W-1). 설정돼 있으면 지워도 된다: `gh variable delete ALLOWED_ORIGIN` |
 
 ```bash
