@@ -112,7 +112,12 @@ cd infra && sam build && sam deploy --stack-name "$STACK" --region "$REGION" --r
   aws dynamodb wait table-exists --table-name $STACK-Progress-restored --region $REGION
   ```
 - 연습 기록(걸린 시간·항목 수): `docs/evidence/pitr-rehearsal.md` (G27-7).
-- 복구 테이블은 다 쓴 뒤 지운다: `aws dynamodb delete-table --table-name $STACK-Progress-restored --region $REGION`
+- ⚠ **확인이 끝나면 바로 복구 테이블을 지운다** (G27-7 연습에서 약 6시간 반 남겨 둠 — 테이블이 커지면 저장 비용이 계속 붙는다):
+  ```bash
+  aws dynamodb delete-table --table-name $STACK-Progress-restored --region $REGION
+  aws dynamodb wait table-not-exists --table-name $STACK-Progress-restored --region $REGION && echo 삭제 확인
+  ```
+- `wait table-exists`가 끝난 시각을 바로 적어 소요 시간을 남긴다(G27-7에서는 미측정).
 
 ## 8. 개인정보 삭제 요청
 
