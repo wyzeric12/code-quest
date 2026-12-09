@@ -122,7 +122,9 @@ def test_p01_publish_dry_run_rewrites_copy_only(tmp_path):
     assert f'API_BASE: "{api}"' in cfg and "const MOCK_DEFAULT = false;" in cfg
     assert _sha(ROOT / "app" / "web" / "config.js") == before                         # 저장소 파일은 그대로
     assert "const MOCK_DEFAULT = true;" in (ROOT / "app" / "web" / "config.js").read_text(encoding="utf-8")
-    assert (keep / "site" / "index.html").exists() and (keep / "site" / "mock").is_dir()
+    # 보완 27 A4 (G27-2 승인): 게시본에는 mock/이 없고 ?mock=을 무시한다
+    assert (keep / "site" / "index.html").exists() and not (keep / "site" / "mock").exists()
+    assert "const ALLOW_MOCK_QUERY = false;" in cfg
     assert "(건식) aws s3 sync" in r.stdout and "s3://cq-dev-webbucket-abc/" in r.stdout and "--delete" in r.stdout
 
 

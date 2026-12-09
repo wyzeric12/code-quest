@@ -4,11 +4,7 @@ import { CONFIG } from "./config.js";
 
 let mockModule = null;
 
-async function call(method, path, body) {
-  if (CONFIG.MOCK) {
-    mockModule = mockModule || (await import("./mock/mock.js"));
-    return mockModule.handle(method, path, body);
-  }
+async function send(method, path, body) {
   try {
     const r = await fetch(CONFIG.API_BASE + path, {
       method,
@@ -21,6 +17,31 @@ async function call(method, path, body) {
   } catch {
     return { status: 0, body: { error: "NETWORK" } };
   }
+}
+
+// 429 자동 재시도 (보완 27 A5). API Gateway 스로틀(게이트웨이 응답 THROTTLED, 본문 error "RATE_LIMITED")만 다시 보낸다.
+// 이 429는 Lambda에 닿기 전에 막힌 것이라 POST를 다시 보내도 중복 제출이 생기지 않는다. 다른 상태는 재시도하지 않는다.
+// 간격: 1초 → 2초 → 4초 (각각 0~300ms 무작위 더함), 최대 3번. 다 실패하면 마지막 429를 그대로 돌려준다.
+export const RETRY_DELAYS_MS = [1000, 2000, 4000];
+export const RETRY_JITTER_MS = 300;
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function withRetry(once, { sleep = realSleep, random = Math.random } = {}) {
+  let res = await once();
+  for (const d of RETRY_DELAYS_MS) {
+    if (!(res.status === 429 && res.body && res.body.error === "RATE_LIMITED")) return res;
+    await sleep(d + Math.floor(random() * RETRY_JITTER_MS));
+    res = await once();
+  }
+  return res;
+}
+
+async function call(method, path, body) {
+  if (CONFIG.MOCK) {
+    mockModule = mockModule || (await import("./mock/mock.js"));
+    return mockModule.handle(method, path, body);
+  }
+  return withRetry(() => send(method, path, body));
 }
 
 const q = (s) => encodeURIComponent(s);

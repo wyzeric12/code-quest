@@ -10,6 +10,8 @@
 #   - GitHub environment 시크릿 AWS_DEPLOY_ROLE_ARN (dev·prod 각각), 변수 HINT_MODEL_ID·GEN_MODEL_ID·RELEASE_ID(필수)·HINT_MODEL_LABEL
 #   - (보완 20) 운영값 변수 THROTTLE_RATE·THROTTLE_BURST·HINT_RESERVED_CONCURRENCY·GLOBAL_DAILY_HINT_LIMIT·DAILY_TOKEN_LIMIT·SUBMIT_MODE,
 #     시크릿 ALARM_EMAIL. 비어 있으면 템플릿 기본값으로 배포된다 (알림 구독 사라짐·스로틀 5/10 등) — 지금 운영값을 꼭 넣는다
+#   - (보완 27) 경로별 스로틀 변수 THROTTLE_READ_*·THROTTLE_SUBMIT_*·THROTTLE_PLAYERS_* (RATE·BURST)는 선택:
+#     비어 있으면 템플릿 기본값(승인 운영값 50/100·30/60·10/20). 사고 때 값만 바꿔 배포할 때 쓴다 (docs/runbook.md 3)
 #   - 권한 정책: infra/oidc/deploy-dev.json·deploy-prod.json
 #     (CORS 허용 주소는 템플릿이 웹 버킷 주소로 정한다. 예전 변수 ALLOWED_ORIGIN은 쓰지 않음)
 name: deploy
@@ -125,6 +127,12 @@ jobs:
           # 보완 20: 사람이 배포 명령으로 넘기던 운영값. 비어 있으면 넘기지 않는다(= 템플릿 기본값, 경고만 남김)
           THROTTLE_RATE: ${{ vars.THROTTLE_RATE }}
           THROTTLE_BURST: ${{ vars.THROTTLE_BURST }}
+          THROTTLE_READ_RATE: ${{ vars.THROTTLE_READ_RATE }}
+          THROTTLE_READ_BURST: ${{ vars.THROTTLE_READ_BURST }}
+          THROTTLE_SUBMIT_RATE: ${{ vars.THROTTLE_SUBMIT_RATE }}
+          THROTTLE_SUBMIT_BURST: ${{ vars.THROTTLE_SUBMIT_BURST }}
+          THROTTLE_PLAYERS_RATE: ${{ vars.THROTTLE_PLAYERS_RATE }}
+          THROTTLE_PLAYERS_BURST: ${{ vars.THROTTLE_PLAYERS_BURST }}
           HINT_RESERVED_CONCURRENCY: ${{ vars.HINT_RESERVED_CONCURRENCY }}
           GLOBAL_DAILY_HINT_LIMIT: ${{ vars.GLOBAL_DAILY_HINT_LIMIT }}
           DAILY_TOKEN_LIMIT: ${{ vars.DAILY_TOKEN_LIMIT }}
@@ -141,6 +149,12 @@ jobs:
           opt() { if [ -n "$2" ]; then params+=("$1=$2"); else echo "::warning::$3 없음 → $1 템플릿 기본값"; fi; }
           opt ThrottleRate "$THROTTLE_RATE" THROTTLE_RATE
           opt ThrottleBurst "$THROTTLE_BURST" THROTTLE_BURST
+          opt ThrottleReadRate "$THROTTLE_READ_RATE" THROTTLE_READ_RATE
+          opt ThrottleReadBurst "$THROTTLE_READ_BURST" THROTTLE_READ_BURST
+          opt ThrottleSubmitRate "$THROTTLE_SUBMIT_RATE" THROTTLE_SUBMIT_RATE
+          opt ThrottleSubmitBurst "$THROTTLE_SUBMIT_BURST" THROTTLE_SUBMIT_BURST
+          opt ThrottlePlayersRate "$THROTTLE_PLAYERS_RATE" THROTTLE_PLAYERS_RATE
+          opt ThrottlePlayersBurst "$THROTTLE_PLAYERS_BURST" THROTTLE_PLAYERS_BURST
           opt HintReservedConcurrency "$HINT_RESERVED_CONCURRENCY" HINT_RESERVED_CONCURRENCY
           opt GlobalDailyHintLimit "$GLOBAL_DAILY_HINT_LIMIT" GLOBAL_DAILY_HINT_LIMIT
           opt DailyTokenLimit "$DAILY_TOKEN_LIMIT" DAILY_TOKEN_LIMIT
@@ -213,6 +227,12 @@ jobs:
           # 보완 20: 사람이 배포 명령으로 넘기던 운영값. 비어 있으면 넘기지 않는다(= 템플릿 기본값, 경고만 남김)
           THROTTLE_RATE: ${{ vars.THROTTLE_RATE }}
           THROTTLE_BURST: ${{ vars.THROTTLE_BURST }}
+          THROTTLE_READ_RATE: ${{ vars.THROTTLE_READ_RATE }}
+          THROTTLE_READ_BURST: ${{ vars.THROTTLE_READ_BURST }}
+          THROTTLE_SUBMIT_RATE: ${{ vars.THROTTLE_SUBMIT_RATE }}
+          THROTTLE_SUBMIT_BURST: ${{ vars.THROTTLE_SUBMIT_BURST }}
+          THROTTLE_PLAYERS_RATE: ${{ vars.THROTTLE_PLAYERS_RATE }}
+          THROTTLE_PLAYERS_BURST: ${{ vars.THROTTLE_PLAYERS_BURST }}
           HINT_RESERVED_CONCURRENCY: ${{ vars.HINT_RESERVED_CONCURRENCY }}
           GLOBAL_DAILY_HINT_LIMIT: ${{ vars.GLOBAL_DAILY_HINT_LIMIT }}
           DAILY_TOKEN_LIMIT: ${{ vars.DAILY_TOKEN_LIMIT }}
@@ -229,6 +249,12 @@ jobs:
           opt() { if [ -n "$2" ]; then params+=("$1=$2"); else echo "::warning::$3 없음 → $1 템플릿 기본값"; fi; }
           opt ThrottleRate "$THROTTLE_RATE" THROTTLE_RATE
           opt ThrottleBurst "$THROTTLE_BURST" THROTTLE_BURST
+          opt ThrottleReadRate "$THROTTLE_READ_RATE" THROTTLE_READ_RATE
+          opt ThrottleReadBurst "$THROTTLE_READ_BURST" THROTTLE_READ_BURST
+          opt ThrottleSubmitRate "$THROTTLE_SUBMIT_RATE" THROTTLE_SUBMIT_RATE
+          opt ThrottleSubmitBurst "$THROTTLE_SUBMIT_BURST" THROTTLE_SUBMIT_BURST
+          opt ThrottlePlayersRate "$THROTTLE_PLAYERS_RATE" THROTTLE_PLAYERS_RATE
+          opt ThrottlePlayersBurst "$THROTTLE_PLAYERS_BURST" THROTTLE_PLAYERS_BURST
           opt HintReservedConcurrency "$HINT_RESERVED_CONCURRENCY" HINT_RESERVED_CONCURRENCY
           opt GlobalDailyHintLimit "$GLOBAL_DAILY_HINT_LIMIT" GLOBAL_DAILY_HINT_LIMIT
           opt DailyTokenLimit "$DAILY_TOKEN_LIMIT" DAILY_TOKEN_LIMIT

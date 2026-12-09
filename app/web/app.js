@@ -1,6 +1,7 @@
 // 코드 퀘스트 화면. 해시 라우팅: #/start · #/stages · #/stage/{id} · #/result · #/history · #/history/{request_id}
 // 서버 데이터(힌트·코드·닉네임)는 모두 textContent로만 넣는다 (innerHTML 금지).
 import { api } from "./api.js";
+import { hintSegments } from "./hinttext.js";
 
 // ---------------------------------------------------------------- 안내 문구
 // openapi.yaml Error.error 목록 + 힌트 오류(AI_UNAVAILABLE, HINT_QUOTA, AI_PAUSED, HINT_DISABLED) + 네트워크
@@ -34,6 +35,7 @@ const RECOVERY_TEXT = {
   bad: "복구 코드 형식이 아니에요. 기록 화면에 보이는 p-로 시작하는 코드를 그대로 넣어 주세요.",
   notFound: "이 복구 코드로 저장된 기록이 없어요. 코드를 다시 확인해 주세요.",
 };
+const SCORE_NOTE = "힌트를 받을수록 통과 점수가 줄어요: 오답 1회 −5, 1단계 힌트 −10, 2단계 힌트 −20 (최저 30점).";
 const STATUS_TEXT = {
   PASSED: "통과!", FAILED_TESTS: "아직 틀렸어요", SANDBOX_TIMEOUT: "시간 초과", MEMORY_LIMIT: "메모리 초과",
 };
@@ -227,7 +229,7 @@ async function stageView(id) {
   show(nav("stages"),
     el("a", { href: "#/stages", class: "back" }, "← 목록으로"),
     el("h1", {}, s.title || s.problem_id),
-    el("p", {}, el("span", { class: "tag" }, bugLabel(s.bug_type)), " ", el("span", { class: "muted small" }, s.problem_version)),
+    el("p", {}, el("span", { class: "tag" }, bugLabel(s.bug_type))),
     el("p", { class: "desc" }, s.description),
     el("p", { class: "muted small" }, `함수 이름: ${s.func} · 버그는 한 줄에 있어요.`),
     el("h2", {}, "공개 테스트"),
@@ -281,7 +283,9 @@ function resultBlock(r, { live = false, onHint2 = null, level = 1 } = {}) {
     parts.push(notice("공개 테스트는 모두 통과했지만 숨김 테스트 일부가 틀렸어요. 경계값이나 특이한 입력을 생각해 보세요.", "info"));
   }
   const hintBox = el("section", { class: "hint", "aria-live": "polite" }, el("h3", {}, `힌트${r.hint ? ` (${level}단계)` : ""}`));
-  if (r.hint) hintBox.append(el("p", { class: "hint-text" }, r.hint));
+  // 백틱으로 감싼 코드 조각만 <code>로 (보완 27 A2). 모두 글자(textContent)로 들어간다
+  if (r.hint) hintBox.append(el("p", { class: "hint-text" },
+    hintSegments(r.hint).map((g) => (g.code ? el("code", { class: "inline-code" }, g.text) : g.text))));
   if (r.error && ERROR_MESSAGES[r.error]) hintBox.append(notice(ERROR_MESSAGES[r.error], "warn"));
   if (!r.hint && !r.error) hintBox.append(el("p", { class: "muted" }, passed ? "통과해서 힌트가 필요 없어요." : "힌트가 없어요."));
   if (live && r.hint) hintBox.append(feedbackBlock(r, level));
@@ -289,7 +293,10 @@ function resultBlock(r, { live = false, onHint2 = null, level = 1 } = {}) {
     hintBox.append(el("p", { class: "muted small" }, "2단계 힌트는 같은 코드로 한 번 더 요청해 받아요. 2단계 힌트(−20)만 점수에 반영되고 오답은 다시 세지 않아요."),
       el("button", { type: "button", class: "secondary", onclick: onHint2 }, "2단계 보기"));
   }
-  parts.push(hintBox, el("p", { class: "muted small" }, `요청 번호 ${r.request_id} · ${r.problem_version || ""}${r.model_version ? " · " + r.model_version : ""}`));
+  // 감점 안내 (보완 27 A1, 품질 Q3). 점수 규칙은 app/common/scoring.py
+  if (!passed) hintBox.append(el("p", { class: "muted small" }, SCORE_NOTE));
+  // 문제 버전·모델 이름은 화면에 보이지 않는다 (보완 27 A3). 신고에는 model_version을 그대로 보낸다
+  parts.push(hintBox, el("p", { class: "muted small" }, `요청 번호 ${r.request_id}`));
   return parts;
 }
 

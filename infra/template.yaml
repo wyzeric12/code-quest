@@ -65,6 +65,38 @@ Parameters:
     Default: 10
     MinValue: 1
     Description: API 순간 요청 한도(스로틀 burst). 지금 운영값 10
+  # ---- 보완 27 B2: 경로별 스로틀. 위 ThrottleRate/ThrottleBurst는 나머지 경로(POST /feedback 등)의 기본값으로 남는다.
+  # 기본값 = G27-2 승인 운영값이라 CI 변수를 따로 두지 않아도 같은 값으로 배포된다. 비용 상한은 스로틀이 아니라 힌트 하루 상한·예약 동시성이 맡는다
+  ThrottleReadRate:
+    Type: Number
+    Default: 50
+    MinValue: 1
+    Description: 조회 GET 4개(/stages, /stages/{id}, /submissions/{request_id}, /progress/{player_id}) 각각의 초당 한도
+  ThrottleReadBurst:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    Description: 조회 GET 4개 각각의 순간 한도
+  ThrottleSubmitRate:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: POST /submissions 초당 한도 (1,000명 수업 초당 약 17건의 약 2배)
+  ThrottleSubmitBurst:
+    Type: Number
+    Default: 60
+    MinValue: 1
+    Description: POST /submissions 순간 한도
+  ThrottlePlayersRate:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: POST /players 초당 한도 (닉네임 반복 발급으로 개인 힌트 한도를 우회하는 것을 막음)
+  ThrottlePlayersBurst:
+    Type: Number
+    Default: 20
+    MinValue: 1
+    Description: POST /players 순간 한도
   HintReservedConcurrency:
     Type: Number
     Default: 0
@@ -226,6 +258,7 @@ Resources:
           TargetOriginId: web
           ViewerProtocolPolicy: redirect-to-https
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # 관리형 CachingOptimized
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # 관리형 SecurityHeadersPolicy (보완 27 B1, G27-3 콘솔 확인). CSP 없음(C42)
           AllowedMethods: [GET, HEAD]
           CachedMethods: [GET, HEAD]
           Compress: true
@@ -234,6 +267,7 @@ Resources:
           - PathPattern: /stages/*
             TargetOriginId: api
             ViewerProtocolPolicy: redirect-to-https
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # SecurityHeadersPolicy
             CachePolicyId: !Ref StageDetailCachePolicy
             AllowedMethods: [GET, HEAD]
             CachedMethods: [GET, HEAD]
@@ -242,6 +276,7 @@ Resources:
           - PathPattern: /stages
             TargetOriginId: api
             ViewerProtocolPolicy: redirect-to-https
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # SecurityHeadersPolicy
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad        # 관리형 CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # 관리형 AllViewerExceptHostHeader
             AllowedMethods: [GET, HEAD, OPTIONS]
@@ -250,6 +285,7 @@ Resources:
           - PathPattern: /players
             TargetOriginId: api
             ViewerProtocolPolicy: redirect-to-https
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # SecurityHeadersPolicy
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
@@ -258,6 +294,7 @@ Resources:
           - PathPattern: /submissions*
             TargetOriginId: api
             ViewerProtocolPolicy: redirect-to-https
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # SecurityHeadersPolicy
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
@@ -266,6 +303,7 @@ Resources:
           - PathPattern: /progress/*
             TargetOriginId: api
             ViewerProtocolPolicy: redirect-to-https
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # SecurityHeadersPolicy
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
@@ -275,6 +313,7 @@ Resources:
           - PathPattern: /feedback
             TargetOriginId: api
             ViewerProtocolPolicy: redirect-to-https
+            ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03  # SecurityHeadersPolicy
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
@@ -893,7 +932,15 @@ Resources:
       StageName: !Ref Stage
       EndpointConfiguration: { Type: REGIONAL }
       MethodSettings:
+        # 첫 항목 = 나머지 경로의 기본값 (지금은 POST /feedback)
         - { ResourcePath: "/*", HttpMethod: "*", ThrottlingRateLimit: !Ref ThrottleRate, ThrottlingBurstLimit: !Ref ThrottleBurst }
+        # 경로별 (보완 27 B2). ResourcePath 표기: 맨 앞 슬래시를 남기고 나머지 "/"는 "~1" (CloudFormation MethodSetting 문서, 예 /~1resource~1subresource)
+        - { ResourcePath: "/~1stages", HttpMethod: GET, ThrottlingRateLimit: !Ref ThrottleReadRate, ThrottlingBurstLimit: !Ref ThrottleReadBurst }
+        - { ResourcePath: "/~1stages~1{id}", HttpMethod: GET, ThrottlingRateLimit: !Ref ThrottleReadRate, ThrottlingBurstLimit: !Ref ThrottleReadBurst }
+        - { ResourcePath: "/~1submissions~1{request_id}", HttpMethod: GET, ThrottlingRateLimit: !Ref ThrottleReadRate, ThrottlingBurstLimit: !Ref ThrottleReadBurst }
+        - { ResourcePath: "/~1progress~1{player_id}", HttpMethod: GET, ThrottlingRateLimit: !Ref ThrottleReadRate, ThrottlingBurstLimit: !Ref ThrottleReadBurst }
+        - { ResourcePath: "/~1submissions", HttpMethod: POST, ThrottlingRateLimit: !Ref ThrottleSubmitRate, ThrottlingBurstLimit: !Ref ThrottleSubmitBurst }
+        - { ResourcePath: "/~1players", HttpMethod: POST, ThrottlingRateLimit: !Ref ThrottlePlayersRate, ThrottlingBurstLimit: !Ref ThrottlePlayersBurst }
       Cors:
         AllowOrigin: !Sub "'${WebBucket.WebsiteURL}'"   # 웹사이트 주소 하나 (docs/plan-changes.md W02)
         AllowMethods: "'GET,POST,OPTIONS'"
@@ -906,7 +953,8 @@ Resources:
           ResponseParameters:
             Headers: { Access-Control-Allow-Origin: !Sub "'${WebBucket.WebsiteURL}'" }
           ResponseTemplates:
-            application/json: '{"request_id": "$context.requestId", "error": "BAD_REQUEST", "detail": "$context.error.validationErrorString"}'
+            # detail은 고정 문구 (보완 27 B3): validationErrorString은 보낸 값을 담아 8,000자 넘는 코드가 통째로 되돌아왔다
+            application/json: '{"request_id": "$context.requestId", "error": "BAD_REQUEST", "detail": "본문 형식 검사 실패"}'
         THROTTLED:
           StatusCode: "429"
           ResponseParameters:

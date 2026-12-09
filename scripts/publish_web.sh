@@ -7,8 +7,9 @@
 #   scripts/publish_web.sh --api https://….execute-api.ap-northeast-2.amazonaws.com/dev --bucket <웹 버킷> --dry-run
 #   (--keep DIR: 준비한 복사본을 DIR에 남긴다. 시험·확인용)
 #
-# 순서: app/web을 임시 폴더로 복사 → 복사본 config.js에만 API_BASE=CloudFrontUrl(없으면 ApiUrl), MOCK_DEFAULT=false
-#       → aws s3 sync 복사본 s3://WebBucket --delete (mock/ 폴더는 그대로 올라가 ?mock=1도 된다)
+# 순서: app/web을 임시 폴더로 복사 → 복사본에서 mock/ 폴더를 지운다 (보완 27 A4)
+#       → 복사본 config.js에만 API_BASE=CloudFrontUrl(없으면 ApiUrl), MOCK_DEFAULT=false, ALLOW_MOCK_QUERY=false(?mock= 무시)
+#       → aws s3 sync 복사본 s3://WebBucket --delete (--delete라서 버킷에 이미 있던 mock/도 이때 지워진다)
 # 저장소의 app/web/config.js는 바꾸지 않는다 (모의 모드 그대로).
 # CloudFront가 있으면(보완 14) 올린 뒤 "열 주소"로 https 주소와 캐시 무효화 명령을 **출력만** 한다 (실행은 사람).
 # 부르는 AWS API: cloudformation:DescribeStacks(--api·--bucket을 다 주면 안 부름), s3 ListBucket·PutObject·DeleteObject(웹 버킷만).
@@ -70,8 +71,10 @@ fi
 SITE="$WORK/site"
 cp -R app/web "$SITE"
 find "$SITE" -name '__pycache__' -prune -exec rm -rf {} +
+# 게시본에는 모의 응답을 넣지 않는다: 누구나 ?mock=1로 가짜 "통과!" 화면을 만들 수 있었다 (보완 27 A4, 품질 Q11)
+rm -rf "$SITE/mock"
 # 복사본의 config.js만 바꾼다 (주소 형식 검사는 web_config.py가 한다)
-"$PY" scripts/web_config.py --url "$API" --file "$SITE/config.js" >/dev/null
+"$PY" scripts/web_config.py --url "$API" --file "$SITE/config.js" --no-mock-query >/dev/null
 
 echo "== config.js 차이 (복사본만, 저장소 파일은 그대로)"
 diff -u app/web/config.js "$SITE/config.js" || true

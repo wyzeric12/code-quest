@@ -104,3 +104,12 @@
 | 2026-12-08 | G2(26) 3차 | 사람 확인 끝: 375px 기록 표는 표 안에서만 가로 스크롤, 결과 화면 "실제" 칸 줄바꿈, 페이지 가로 스크롤 없음 → G3 진행 | app/web/style.css |
 | 2026-12-09 | G3(26) | 사람이 웹 게시(publish_web.sh cq-dev)+CloudFront /* 무효화. config.js 변경 없음. https 다섯 화면·휴대폰 확인 정상. 캡처 4장(26-list·problem·result·history), 기록 화면은 복구 코드 위에서 자름 | docs/evidence/26-dark-design/ |
 | 2026-12-09 | G4(26) | 캡처 4장을 브라우저 즐겨찾기·주소창을 잘라 낸 것(2880×1595)으로 교체(사람), 개인 정보 없음 확인. 커밋 승인(7개 항목, config.js·build/·samconfig.toml 제외). push는 사람 = dev 자동 배포 | git log |
+| 2026-12-09 | G27-0 | 26번 main 반영 확인(de009ce). D ① 하지 않음(runbook 2번 사람 대응으로 대신). plan-changes는 C41부터(C40은 26번 사용) | docs/next/27 |
+| 2026-12-09 | G27 지시서 보완 | 사람 추가 지시 4건(김민엽에게는 나중에 알림): ① A4 게시 때 버킷에 이미 있는 mock/ 삭제 명령(사람 실행) 준비 ② B2 ResourcePath는 맨 앞 슬래시 포함(/~1stages~1{id}) — CloudFormation MethodSetting 공식 문서 확인, 시험으로 형식 고정, 스로틀 변경은 G14-6 운영값 변경이라 plan-changes에 이유 ③ A5 전에 THROTTLED 응답 본문 확인(템플릿 error "RATE_LIMITED" 확인함) ④ B1 관리형 SecurityHeadersPolicy ID는 추측 금지, G27-3에서 사람 콘솔 확인 | docs/next/27 |
+| 2026-12-09 | G27-1 | 감점 안내 문구 승인(결과 화면 틀림일 때 힌트 상자 맨 아래) | app/web/app.js |
+| 2026-12-09 | G27-2 | 스로틀 값 승인(조회 50/100·제출 30/60·닉네임 10/20·나머지 10/20) → C41. 기존 시험 2건 변경 승인: test_web_hosting p01(mock/ 없어야 함), test_workflow OPTIONAL_PARAMS(+6). B3 detail "본문 형식 검사 실패" 화면 괄호 표시 그대로. 사람이 GitHub 변수 6개를 넣어 CI 경고 없앰(G27-6) | tests/, .github/workflows/deploy.yml |
+| 2026-12-09 | G27-3 | 관리형 SecurityHeadersPolicy ID 67f7725c-6f97-4210-82d7-5512b31e9d03(사람 콘솔 확인), 기본 동작+경로 6개 = 7곳, CSP 제외 → C42 | infra/template.yaml |
+| 2026-12-09 | G27-4 | 로컬 화면 확인 정상(사람): 문제 화면 problems/ 표시 없음, 감점 안내 1·2단계 모두, 맨 아래 요청 번호만, 2단계 힌트 range(...) 코드 모양·백틱 없음 | app/web/ |
+| 2026-12-09 | G27-4 개선 후보 | "2단계 보기"를 누르면 새 요청 결과로 바뀌어 1단계 힌트가 화면에서 사라짐(작업 06 동작 그대로, 27 범위 밖) — 1·2단계 함께 보이기는 발표 뒤 후보 | docs/next/27 |
+| 2026-12-09 | G27-5 | 변경 미리 보기(사람, --no-execute-changeset): Replacement 전부 False, 테이블·버킷 없음. Add·Delete ApiDeployment 각 1, Modify ApiStage·Api·WebDistribution·Lambda 7·FactoryRole·StateMachineRole·SubmissionStateMachine. Lambda Modify는 로컬 빌드와 CI 빌드 묶음 차이로 판단(git diff origin/main -- app/ 웹 제외 변경 없음 확인) | sam deploy --no-execute-changeset |
+| 2026-12-09 | G27-6 커밋 | 커밋 승인(파일 21개, build/·samconfig.toml 제외). 지시서와 다른 점: app/web/config.js를 커밋에 넣음 — A4 코드 변경(ALLOW_MOCK_QUERY 줄, 주소는 YOUR_API_ID 자리표시 그대로), 빼면 publish_web.sh가 줄을 못 찾아 실패(사람 승인). 웹 게시는 web_config.py 단계 없이 publish_web.sh만. push는 사람 = dev 자동 배포 | git log |

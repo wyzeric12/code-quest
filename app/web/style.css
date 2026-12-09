@@ -96,6 +96,7 @@ td a { font-family: inherit; }
 .hint { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 4px 18px 14px; margin-top: 16px; }
 .hint h3 { font-family: var(--mono); color: var(--accent); }
 .hint-text { white-space: pre-wrap; color: var(--ink); }
+.inline-code { font-family: var(--mono); font-size: 0.9em; background: var(--card-2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 code.recovery { font-family: var(--mono); background: var(--card-2); border: 1px solid var(--line-2); border-radius: 6px;
   padding: 2px 8px; user-select: all; overflow-wrap: anywhere; }
 

@@ -6,6 +6,7 @@
   python scripts/web_config.py --mock               # 모의 모드로 되돌림 (API_BASE는 그대로)
   python scripts/web_config.py --show               # 지금 설정 보기
   python scripts/web_config.py --url … --file /tmp/x/config.js   # 다른 파일(복사본)을 바꿈 (scripts/publish_web.sh가 씀)
+  python scripts/web_config.py --url … --file … --no-mock-query  # 복사본에서 주소 뒤 ?mock= 무시 (게시본, 보완 27 A4)
 
 --stack은 cloudformation:DescribeStacks(읽기 전용)만 부른다. 사람 자격 증명으로 실행한다.
 config.js의 다른 줄은 건드리지 않는다. 완전히 처음 상태로: git checkout app/web/config.js
@@ -20,6 +21,7 @@ URL_RE = re.compile(r"^https://([a-z0-9]+\.execute-api\.ap-northeast-2\.amazonaw
                     r"|[a-z0-9]+\.cloudfront\.net)$")   # CloudFront는 원본 경로(/dev)를 배포가 붙인다
 BASE_LINE = re.compile(r'(API_BASE:\s*")[^"]*(")')
 MOCK_LINE = re.compile(r"(const MOCK_DEFAULT = )(true|false)(;)")
+QUERY_LINE = re.compile(r"(const ALLOW_MOCK_QUERY = )(true|false)(;)")
 
 
 def api_url_from_stack(stack, region="ap-northeast-2", key="ApiUrl"):
@@ -28,7 +30,7 @@ def api_url_from_stack(stack, region="ap-northeast-2", key="ApiUrl"):
     return next(o["OutputValue"] for o in outs if o["OutputKey"] == key)
 
 
-def rewrite(text, url=None, mock=None):
+def rewrite(text, url=None, mock=None, allow_query=None):
     if url is not None:
         text, n = BASE_LINE.subn(lambda m: m.group(1) + url + m.group(2), text)
         if n != 1:
@@ -37,6 +39,10 @@ def rewrite(text, url=None, mock=None):
         text, n = MOCK_LINE.subn(lambda m: m.group(1) + ("true" if mock else "false") + m.group(3), text)
         if n != 1:
             raise ValueError("config.js에서 MOCK_DEFAULT 줄을 찾지 못했습니다")
+    if allow_query is not None:
+        text, n = QUERY_LINE.subn(lambda m: m.group(1) + ("true" if allow_query else "false") + m.group(3), text)
+        if n != 1:
+            raise ValueError("config.js에서 ALLOW_MOCK_QUERY 줄을 찾지 못했습니다")
     return text
 
 
@@ -55,6 +61,8 @@ def main(argv=None, path=CONFIG):
     g.add_argument("--show", action="store_true")
     ap.add_argument("--file", help="바꿀 config.js (기본: 저장소의 app/web/config.js)")
     ap.add_argument("--cloudfront", action="store_true", help="--stack과 함께: ApiUrl 대신 CloudFrontUrl을 쓴다")
+    ap.add_argument("--no-mock-query", action="store_true",
+                    help="--url·--stack과 함께: ALLOW_MOCK_QUERY=false (게시본에서 ?mock= 무시)")
     a = ap.parse_args(argv)
     path = pathlib.Path(a.file or path)
     text = path.read_text(encoding="utf-8")
@@ -62,6 +70,8 @@ def main(argv=None, path=CONFIG):
         print(show(text))
         return 0
     if a.mock:
+        if a.no_mock_query:
+            ap.error("--no-mock-query는 --url·--stack과 함께 씁니다")
         text = rewrite(text, mock=True)
     else:
         if a.cloudfront and not a.stack:
@@ -70,7 +80,7 @@ def main(argv=None, path=CONFIG):
         if not URL_RE.match(url):
             print(f"API 주소 형식이 아닙니다: {url}")
             return 2
-        text = rewrite(text, url=url, mock=False)
+        text = rewrite(text, url=url, mock=False, allow_query=False if a.no_mock_query else None)
     path.write_text(text, encoding="utf-8")
     print(show(text))
     return 0

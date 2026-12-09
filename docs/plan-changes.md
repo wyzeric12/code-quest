@@ -403,11 +403,44 @@
 | 승인 | G1 (2026-12-08, 사람 결정 ①·글꼴 ②, `--line-2` 수정 요청), 시험 `tests/test_web.py` m06(CDN 버전 고정) |
 | 성격 | 명세 공백 채움 |
 
+### C41. 2장 API 스로틀링 — 전체 한 값 → 경로·메서드별 (작업 27, B2)
+
+| | |
+|---|---|
+| 원본 | 2장 표 "API Gateway REST API — 스로틀링·요청 크기 제한·사용량 계획"(값은 정하지 않음). 운영값은 G14-6(2026-12-06) 스테이지 전체 `/*` 초당 10·버스트 20, C30(`ThrottleRate`/`ThrottleBurst` 파라미터) |
+| 바뀐 문장(제안) | `/*` 10/20은 나머지 경로(POST `/feedback`)의 기본값으로 남기고, 경로별 항목 추가: 조회 GET `/stages`·`/stages/{id}`·`/submissions/{request_id}`·`/progress/{player_id}` 각각 50/100(`ThrottleRead*`), POST `/submissions` 30/60(`ThrottleSubmit*`), POST `/players` 10/20(`ThrottlePlayers*`). 새 파라미터 6개의 기본값 = 승인 운영값이라 CI 변수 없이도 같은 값. CI는 변수가 있을 때만 넘긴다(사고 때 값만 바꿔 배포). `ResourcePath`는 맨 앞 슬래시를 남기고 나머지 `/`를 `~1`로(CloudFormation `AWS::ApiGateway::Stage MethodSetting` 문서 예 `/~1resource~1subresource`). 화면은 본문 `error: "RATE_LIMITED"`인 429만 1·2·4초(+0~300ms) 간격 3번 자동 재시도 |
+| 이유 | G14-6 운영값 변경. 모든 경로가 한 버킷(10/20)을 같이 써서 한 사람이 서비스 전체 한도를 다 쓸 수 있었다(12/8 실측: 브라우저 하나로 100건 → 429 5건). Bedrock 비용은 하루 힌트 상한 1,000회·힌트 예약 동시성 5가 이미 막으므로, 스로틀은 비용 장치가 아니라 입구 보호로 쓰고 경로 성격에 맞춘다. 제출 30 = 1,000명 수업 초당 약 17건의 약 2배, 조회는 가볍고 상세는 CloudFront가 대부분 받음, 닉네임 발급은 반복 발급으로 개인 힌트 한도(30회)를 우회하지 못하게 낮게 둠 |
+| 한계 | 스로틀은 경로(메서드)마다 서비스 전체에 걸린다 — 사람(IP)별 제한이 아니라서 한 사람이 그 경로 한도를 다 쓰는 것은 여전히 가능(로드맵: WAF IP별 속도 제한). 1만 명은 제출 167/초가 필요해 여전히 넘친다(`scale-10k.md` 4·5장) |
+| 승인 | G27-2 (2026-12-09, 사람 승인), 시험 `tests/test_s27_hardening.py` b2 |
+| 성격 | 명세 공백 채움 (운영값 변경, 응답 형식 그대로) |
+
+### C42. 4.1 웹 화면·CloudFront — 보안 응답 헤더, CSP 미적용 (작업 27, B1)
+
+| | |
+|---|---|
+| 원본 | 4.1 웹 화면은 응답 헤더를 정하지 않음. C31(CloudFront 배포) |
+| 바뀐 문장(제안) | `WebDistribution`의 기본 동작과 모든 경로 동작에 CloudFront 관리형 응답 헤더 정책 `SecurityHeadersPolicy`(HSTS, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, X-XSS-Protection)를 붙인다. 정책 ID는 G27-3에서 사람이 콘솔로 확인한 값. **CSP(Content-Security-Policy)는 넣지 않는다** |
+| 이유 | 품질 G7: https 화면에 기본 보안 헤더가 없었다. CSP는 편집기(CodeMirror)를 esm.sh에서 받아 오므로 허용 목록을 잘못 쓰면 발표 직전에 편집기가 깨진다(글꼴은 26번에서 시스템 글꼴로 정해 외부 요청 없음) |
+| 한계 | CSP가 없어 외부 스크립트 주입 방어는 `textContent`만 쓰는 화면 규칙(innerHTML 금지, 시험 m06)에 기댄다. 발표 뒤 CSP(report-only부터)를 로드맵에 둔다 |
+| 승인 | G27-3 (2026-12-09, 정책 ID `67f7725c-6f97-4210-82d7-5512b31e9d03` 사람 콘솔 확인, 7곳, CSP 제외), 시험 `tests/test_s27_hardening.py` b1 |
+| 성격 | 명세 공백 채움 |
+
+### C43. 7장 보안 — 검증 오류 응답 고정 문구 + 게시본 모의 모드 끄기 (작업 27, B3·A4)
+
+| | |
+|---|---|
+| 원본 | C02·openapi `Error.detail`(문자열, 내용 정하지 않음). 작업 06 웹 화면 "주소 뒤 `?mock=1`로 모의 모드" |
+| 바뀐 문장(제안) | 게이트웨이 응답 `BAD_REQUEST_BODY`의 `detail`은 고정 문구 `"본문 형식 검사 실패"`(`error: "BAD_REQUEST"`·`request_id` 그대로). `scripts/publish_web.sh`는 게시 복사본에서 `mock/`을 빼고 `config.js`를 `ALLOW_MOCK_QUERY = false`로 올린다(`aws s3 sync --delete`가 버킷에 남은 옛 `mock/`도 지움). 저장소 파일 그대로의 로컬 `?mock=1`은 유지 |
+| 이유 | `$context.error.validationErrorString`이 보낸 값을 담아 8,000자 넘는 코드를 보내면 그대로 되돌아왔다(12/7 실측, 20KB → 20KB 응답). 배포 사이트에서 `?mock=1`로 누구나 가짜 "통과!" 화면을 만들 수 있었다(품질 Q11) |
+| 한계 | 400 응답에서 어느 필드가 틀렸는지는 더 이상 알 수 없다(로그·화면 문구는 `error` 코드로 충분) |
+| 승인 | G27-2 (시험 목록), 시험 `tests/test_s27_hardening.py` b3·a4 |
+| 성격 | 구현 설명 |
+
 ## 합계
 
-항목 40개 (C00 파일 권한 1 + 내용 39, C37은 비워 둠). 성격별(항목 하나가 둘 이상일 수 있음):
-구현 설명 17 (C00·C03·C08·C09·C10·C12·C13·C14·C16·C17·C20·C22·C23·C24·C28·C35·C39),
-명세 공백 채움 20 (C01·C02·C05·C06·C07·C10·C15·C16·C19·C21·C24·C26·C27·C29·C30·C31·C33·C34·C38·C40),
+항목 43개 (C00 파일 권한 1 + 내용 42, C37은 비워 둠). 성격별(항목 하나가 둘 이상일 수 있음):
+구현 설명 18 (C00·C03·C08·C09·C10·C12·C13·C14·C16·C17·C20·C22·C23·C24·C28·C35·C39·C43),
+명세 공백 채움 22 (C01·C02·C05·C06·C07·C10·C15·C16·C19·C21·C24·C26·C27·C29·C30·C31·C33·C34·C38·C40·C41·C42),
 **⚠ 지침과 다른 결정 11항목** (C04·C11·C13·C18·C22·C24·C25·C27·C29·C32·C36. C04·C18은 같은 결정이라 결정으로는 9개: 접수 권한, model_version, 팩토리 Lambda 미배포, 공격 시나리오 CI 분담, EMF stage 차원 값, 접수 Progress 읽기, 힌트 캐시 키·한도 순서, 힌트 SSM 스위치 권한, 힌트 신고 함수·지표 차원·로그 필드, 비동기 제출 모드).
 
 2026-11-28 이후 남은 지침과 다른 결정: **C04·C18(접수 권한), C22의 LLM 부분, C24(EMF stage 값)** — 결정 기준 3개.

@@ -166,6 +166,13 @@ def test_w10_deploy_passes_factory_and_label_parameters(job):
 OPTIONAL_PARAMS = {                     # 템플릿 파라미터 → GitHub 변수·시크릿 이름
     "ThrottleRate": "vars.THROTTLE_RATE",
     "ThrottleBurst": "vars.THROTTLE_BURST",
+    # 보완 27 B2 (G27-2 승인): 경로별 스로틀
+    "ThrottleReadRate": "vars.THROTTLE_READ_RATE",
+    "ThrottleReadBurst": "vars.THROTTLE_READ_BURST",
+    "ThrottleSubmitRate": "vars.THROTTLE_SUBMIT_RATE",
+    "ThrottleSubmitBurst": "vars.THROTTLE_SUBMIT_BURST",
+    "ThrottlePlayersRate": "vars.THROTTLE_PLAYERS_RATE",
+    "ThrottlePlayersBurst": "vars.THROTTLE_PLAYERS_BURST",
     "HintReservedConcurrency": "vars.HINT_RESERVED_CONCURRENCY",
     "GlobalDailyHintLimit": "vars.GLOBAL_DAILY_HINT_LIMIT",
     "DailyTokenLimit": "vars.DAILY_TOKEN_LIMIT",
