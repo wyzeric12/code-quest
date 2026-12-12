@@ -104,3 +104,16 @@ code.recovery { font-family: var(--mono); background: var(--card-2); border: 1px
 .feedback { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
 .feedback p { margin: 0; flex-basis: 100%; }
 button.small { padding: 4px 10px; font-size: 0.9em; }
+
+/* 작업 28: 목록 필터(B)·힌트 단계 전환(A) 버튼. 26번 다크 테마 변수만 쓴다. 선택 상태는 aria-pressed */
+button.chip { font-weight: 400; font-size: 0.875rem; padding: 4px 12px; border-radius: 99px;
+  background: transparent; color: var(--ink); border: 1px solid var(--line-2); }
+button.chip:hover { border-color: var(--accent); }
+button.chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.filter-rows { margin: 4px 0 12px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.filter-label { color: var(--muted); font-size: 0.875rem; min-width: 3.5em; }
+h1 .count { font-size: 0.875rem; font-weight: 400; margin-left: 10px; }
+.stage[hidden] { display: none; }
+.hint-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.hint-tabs + .hint { margin-top: 8px; }

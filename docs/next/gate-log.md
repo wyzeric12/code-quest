@@ -116,3 +116,7 @@
 | 2026-12-09 | G27-6 | CI run 48210376480 success(test 2m0s·build 14s·deploy-dev 2m0s, 스로틀 경고 없음 — 변수 6개 사람이 먼저 설정). 웹 게시 6개 업로드·버킷 mock/ 23개 삭제·무효화. 헤더 5개, mock.js 403, ALLOW_MOCK_QUERY false, 9000자 → 400 119B, GET 30건 동시 전부 200, 닉네임 동시 시험 생략(테스트 데이터). 브라우저 틀림→통과 85점. 캡처 2장 | docs/evidence/27-hardening.md |
 | 2026-12-09 | G27-7 | PITR 연습(사람): Progress → restore-test, 생성 시작 12:36:16 KST, ACTIVE 시간 미측정(19:01 확인), RestoreDateTime None, 항목 수 392 = 392, 삭제 확인(list-tables []). 복구본 약 6시간 반 남음 → runbook 7번에 "확인 뒤 바로 삭제" 강조 | docs/evidence/pitr-rehearsal.md |
 | 2026-12-09 | G27-8 | 커밋 승인(증거 문서 2개·캡처 2장·runbook·gate-log). push는 사람 = CI 1회 더(문서만). 이후 12/12 밤부터 발표까지 main push 금지(동결) | git log |
+| 2026-12-13 | G28-0 | 동결 해제 두 사람(김민엽·김형겸) 동의. 마감 2026-12-13 18:00 KST(그때까지 게시·확인 안 끝나면 되돌리고 다시 동결). A·B 중 하나가 막히면 그것만 빼고 진행. plan-changes는 C44부터. 조건(사람): 28번 전체를 커밋 하나로(git revert 한 번), app/web/·tests/·지시서의 docs만 변경, 옛 세션(prevHint 없음)·difficulty·bug_type 없는 문제도 오류 없이, push·웹 게시는 사람 | docs/next/28 |
+| 2026-12-13 | G28-1 | 화면 승인(사람): A 전환 버튼(힌트 상자 위 1단계·2단계, 기본 2단계)·B 필터 두 줄(제목 아래, 추천 안내 위)·"n문제" 문구. 모의 모드에서 A·B 정상, 375px 확인 | app/web/ |
+| 2026-12-13 | G28-2 | 로컬 확인(사람): node 22.22.1 `node --test tests/js/*.test.mjs` 27/27 통과, 모의 모드 A·B 데스크톱·375px 정상, 콘솔 오류 없음. pytest 459 passed(skip 0, node 시험 포함) | docs/evidence/28-ui.md |
+| 2026-12-13 | G28-3 | 커밋 승인(파일 9개, config.js·build/·samconfig.toml 변경 없음). 배포 증거(G28-4)는 문서만 바꾼 커밋으로 따로(사람 승인) — 화면 되돌리기는 28번 커밋 git revert 한 번 그대로. push는 사람 | git log |

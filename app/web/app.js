@@ -2,6 +2,7 @@
 // 서버 데이터(힌트·코드·닉네임)는 모두 textContent로만 넣는다 (innerHTML 금지).
 import { api } from "./api.js";
 import { hintSegments } from "./hinttext.js";
+import { withLevel2, hintViews, pickHint, ALL, DIFFICULTY_FILTERS, bugTypesOf, normalizeFilter, filterStages } from "./uistate.js";
 
 // ---------------------------------------------------------------- 안내 문구
 // openapi.yaml Error.error 목록 + 힌트 오류(AI_UNAVAILABLE, HINT_QUOTA, AI_PAUSED, HINT_DISABLED) + 네트워크
@@ -209,11 +210,46 @@ async function stagesView() {
     s.difficulty ? el("span", { class: `level level-${s.difficulty}` }, `난이도 ${DIFFICULTY[s.difficulty] || s.difficulty}`) : null,
     el("span", { class: "stars", "aria-label": `별 ${s.stars || 0}개` }, stars(s.stars)),
     rec.has(s.problem_id) ? el("span", { class: "badge" }, "추천") : null);
+  const all = (r.body.stages || []).length ? byDifficulty(r.body.stages) : [];
+  if (!all.length) {
+    return show(nav("stages"), el("h1", {}, "스테이지"),
+      rec.size ? notice(`약한 유형을 연습해 보세요: ${recTitles.join(", ")}`, "info") : null,
+      el("p", { class: "muted" }, "아직 열린 문제가 없어요."));
+  }
+  // 난이도·유형 필터 (작업 28 B). 두 필터는 AND. 카드를 다시 그리지 않고 hidden만 바꿔 초점·스크롤이 그대로 남는다
+  const cards = all.map((s) => ({ s, node: card(s) }));
+  const types = bugTypesOf(all);
+  let filter = normalizeFilter(filterLoad(), all);
+  const count = el("span", { class: "count muted" });
+  const empty = el("p", { class: "muted", hidden: true }, "조건에 맞는 문제가 없어요.");
+  const rows = [];
+  const apply = () => {
+    const shown = new Set(filterStages(all, filter));
+    for (const c of cards) c.node.hidden = !shown.has(c.s);
+    count.textContent = `${shown.size}문제`;
+    empty.hidden = shown.size > 0;
+    for (const { key, btns } of rows) for (const [v, b] of btns) b.setAttribute("aria-pressed", String(filter[key] === v));
+  };
+  const row = (key, label, options) => {
+    const btns = options.map(([v, text]) => [v, el("button", { type: "button", class: "chip",
+      onclick: () => { filter = { ...filter, [key]: v }; filterSave(filter); apply(); } }, text)]);
+    rows.push({ key, btns });
+    return el("div", { class: "filters", role: "group", "aria-label": label },
+      el("span", { class: "filter-label" }, label), btns.map(([, b]) => b));
+  };
+  const filters = el("div", { class: "filter-rows" },
+    row("difficulty", "난이도", DIFFICULTY_FILTERS),
+    row("bugType", "유형", [[ALL, "전체"], ...types.map((t) => [t, bugLabel(t)])]));
+  apply();
   show(nav("stages"),
-    el("h1", {}, "스테이지"),
+    el("h1", {}, "스테이지", count),
+    filters,
     rec.size ? notice(`약한 유형을 연습해 보세요: ${recTitles.join(", ")}`, "info") : null,
-    (r.body.stages || []).length ? el("div", { class: "grid" }, byDifficulty(r.body.stages).map(card)) : el("p", { class: "muted" }, "아직 열린 문제가 없어요."));
+    el("div", { class: "grid" }, cards.map((c) => c.node)), empty);
 }
+// 고른 필터는 이 브라우저 탭에만 기억한다 (sessionStorage, 새 개인정보 없음)
+function filterLoad() { try { return JSON.parse(sessionStorage.getItem("cq.stageFilter")); } catch { return null; } }
+function filterSave(f) { try { sessionStorage.setItem("cq.stageFilter", JSON.stringify(f)); } catch { /* 무시 */ } }
 
 // ---------------------------------------------------------------- 화면 3: 문제 풀이
 async function stageView(id) {
@@ -265,7 +301,7 @@ function sessionStore(v) { try { sessionStorage.setItem("cq.last", JSON.stringif
 function sessionLoad() { try { return JSON.parse(sessionStorage.getItem("cq.last")); } catch { return null; } }
 
 // ---------------------------------------------------------------- 화면 4: 결과 (기록 재조회도 같은 모양)
-function resultBlock(r, { live = false, onHint2 = null, level = 1 } = {}) {
+function resultBlock(r, { live = false, onHint2 = null, level = 1, prevHint = null } = {}) {
   const passed = r.status === "PASSED";
   const hidden = r.hidden || {};
   const parts = [
@@ -282,6 +318,18 @@ function resultBlock(r, { live = false, onHint2 = null, level = 1 } = {}) {
   } else if (!passed && hidden.total && hidden.passed < hidden.total) {
     parts.push(notice("공개 테스트는 모두 통과했지만 숨김 테스트 일부가 틀렸어요. 경계값이나 특이한 입력을 생각해 보세요.", "info"));
   }
+  // 1단계 | 2단계 전환 (작업 28 A). 2단계를 받은 뒤에만 버튼이 보이고, 누르면 힌트 상자만 바꾼다 (새 요청 없음)
+  const hv = hintViews({ result: r, level, prevHint });
+  const boxOf = (lv) => { const h = pickHint(hv, lv); return hintSection(h.result, h.level, { live, passed, onHint2: hv.tabs ? null : onHint2 }); };
+  let box = boxOf(hv.initial);
+  if (hv.tabs) parts.push(hintTabs(hv.initial, (lv) => { const nb = boxOf(lv); box.replaceWith(nb); box = nb; }));
+  // 문제 버전·모델 이름은 화면에 보이지 않는다 (보완 27 A3). 신고에는 model_version을 그대로 보낸다
+  parts.push(box, el("p", { class: "muted small" }, `요청 번호 ${r.request_id}`));
+  return parts;
+}
+
+// 힌트 상자 하나 (한 단계). 신고 버튼은 이 상자 단계의 요청 번호·level로 보낸다
+function hintSection(r, level, { live = false, passed = false, onHint2 = null } = {}) {
   const hintBox = el("section", { class: "hint", "aria-live": "polite" }, el("h3", {}, `힌트${r.hint ? ` (${level}단계)` : ""}`));
   // 백틱으로 감싼 코드 조각만 <code>로 (보완 27 A2). 모두 글자(textContent)로 들어간다
   if (r.hint) hintBox.append(el("p", { class: "hint-text" },
@@ -295,9 +343,14 @@ function resultBlock(r, { live = false, onHint2 = null, level = 1 } = {}) {
   }
   // 감점 안내 (보완 27 A1, 품질 Q3). 점수 규칙은 app/common/scoring.py
   if (!passed) hintBox.append(el("p", { class: "muted small" }, SCORE_NOTE));
-  // 문제 버전·모델 이름은 화면에 보이지 않는다 (보완 27 A3). 신고에는 model_version을 그대로 보낸다
-  parts.push(hintBox, el("p", { class: "muted small" }, `요청 번호 ${r.request_id}`));
-  return parts;
+  return hintBox;
+}
+
+// 전환 버튼 두 개 (aria-pressed). 다시 그리지 않고 속성만 바꿔 키보드 초점이 그대로 남는다
+function hintTabs(initial, onPick) {
+  const btns = [1, 2].map((lv) => el("button", { type: "button", class: "chip", "aria-pressed": String(lv === initial),
+    onclick: () => { for (const b of btns) b.setAttribute("aria-pressed", String(b === btns[lv - 1])); onPick(lv); } }, `${lv}단계`));
+  return el("div", { class: "hint-tabs", role: "group", "aria-label": "힌트 단계" }, btns);
 }
 
 // 힌트 신고 (보완 22). 한 힌트(요청 번호 + 단계)에 한 번만 — 이 브라우저에 보낸 것을 기억한다
@@ -330,7 +383,7 @@ function resultView() {
     const res = await api.submit(player().player_id, last.stageId, last.code, 2, (sec) => { b.textContent = `2단계 힌트 받는 중… ${sec}초`; });
     if (res.status === 200) {
       remember(res.body, last.stageId);
-      sessionStore({ ...last, result: res.body, level: 2 });
+      sessionStore(withLevel2(last, res.body));
       resultView();
     } else if (res.body && res.body.error === "PLAYER_NOT_FOUND") {
       forgetPlayer();
@@ -341,7 +394,7 @@ function resultView() {
     }
   };
   show(nav("stages"), el("h1", {}, "결과"),
-    ...resultBlock(last.result, { live: true, onHint2: hint2, level: last.level }), msg,
+    ...resultBlock(last.result, { live: true, onHint2: hint2, level: last.level, prevHint: last.prevHint }), msg,
     el("div", { class: "actions" },
       el("a", { class: "button", href: `#/stage/${encodeURIComponent(last.stageId)}` }, last.result.status === "PASSED" ? "다시 풀기" : "코드 고치기"),
       el("a", { class: "button secondary", href: "#/stages" }, "목록으로")));
