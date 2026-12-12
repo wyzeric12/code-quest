@@ -120,3 +120,5 @@
 | 2026-12-13 | G28-1 | 화면 승인(사람): A 전환 버튼(힌트 상자 위 1단계·2단계, 기본 2단계)·B 필터 두 줄(제목 아래, 추천 안내 위)·"n문제" 문구. 모의 모드에서 A·B 정상, 375px 확인 | app/web/ |
 | 2026-12-13 | G28-2 | 로컬 확인(사람): node 22.22.1 `node --test tests/js/*.test.mjs` 27/27 통과, 모의 모드 A·B 데스크톱·375px 정상, 콘솔 오류 없음. pytest 459 passed(skip 0, node 시험 포함) | docs/evidence/28-ui.md |
 | 2026-12-13 | G28-3 | 커밋 승인(파일 9개, config.js·build/·samconfig.toml 변경 없음). 배포 증거(G28-4)는 문서만 바꾼 커밋으로 따로(사람 승인) — 화면 되돌리기는 28번 커밋 git revert 한 번 그대로. push는 사람 | git log |
+| 2026-12-13 | G28-4 | 배포(사람): b5775d5 push → CI run 49023223844 success, sam deploy "No changes to deploy"(서버 변경 없음). publish_web.sh cq-dev 7개 파일(uistate.js 포함)+CloudFront /* 무효화. https에서 A·B 정상, 375px 가로 스크롤 없음, 콘솔 오류 없음, 편집기 정상, 보안 헤더 5개·/mock/mock.js 403 유지. 마감(18:00 KST) 안에 완료 | docs/evidence/28-ui.md |
+| 2026-12-13 | 다시 동결 | 28번 끝, 발표까지 main push 금지(동결) 다시 시작. 다음: 콘솔 캡처·시연 리허설·백업 영상(새 화면 기준), 발표 자료 캡처 교체 여부 결정(사람) | docs/next/28 |
