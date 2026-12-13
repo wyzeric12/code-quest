@@ -60,3 +60,14 @@ export function filterStages(stages, filter) {
     (difficulty === ALL || Number(s.difficulty) === difficulty) &&
     (bugType === ALL || s.bug_type === bugType));
 }
+
+// ---------------------------------------------------------------- 작업 29. 숨김 테스트 안내
+// "공개 테스트는 모두 통과했지만 숨김 테스트 일부가 틀렸어요" 안내를 보일지.
+// FAILED_TESTS(테스트를 끝까지 돌리고 틀림)이고 틀린 공개 테스트가 없고 숨김에서 틀린 것이 있을 때만.
+// 시간 초과·메모리 초과는 숨김 테스트를 다 돌리지 못한 것이라 이 안내를 보이지 않는다 (그 안내는 app.js가 따로 낸다).
+export function showHiddenOnlyNotice(r) {
+  if (!r || r.status !== "FAILED_TESTS") return false;
+  if ((r.failed_public || []).length) return false;
+  const h = r.hidden || {};
+  return Number(h.total) > 0 && Number(h.passed) < Number(h.total);
+}

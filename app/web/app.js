@@ -2,7 +2,7 @@
 // 서버 데이터(힌트·코드·닉네임)는 모두 textContent로만 넣는다 (innerHTML 금지).
 import { api } from "./api.js";
 import { hintSegments } from "./hinttext.js";
-import { withLevel2, hintViews, pickHint, ALL, DIFFICULTY_FILTERS, bugTypesOf, normalizeFilter, filterStages } from "./uistate.js";
+import { withLevel2, hintViews, pickHint, ALL, DIFFICULTY_FILTERS, bugTypesOf, normalizeFilter, filterStages, showHiddenOnlyNotice } from "./uistate.js";
 
 // ---------------------------------------------------------------- 안내 문구
 // openapi.yaml Error.error 목록 + 힌트 오류(AI_UNAVAILABLE, HINT_QUOTA, AI_PAUSED, HINT_DISABLED) + 네트워크
@@ -315,7 +315,7 @@ function resultBlock(r, { live = false, onHint2 = null, level = 1, prevHint = nu
   if ((r.failed_public || []).length) {
     parts.push(el("h3", {}, "틀린 공개 테스트"),
       table(["입력", "기대값", "실제"], r.failed_public.map((f) => [argsText(f.args), fmt(f.expected), f.error ? `오류: ${f.error}` : actualText(f)]), "failed"));
-  } else if (!passed && hidden.total && hidden.passed < hidden.total) {
+  } else if (showHiddenOnlyNotice(r)) { // 작업 29: 시간 초과·메모리 초과에는 보이지 않는다
     parts.push(notice("공개 테스트는 모두 통과했지만 숨김 테스트 일부가 틀렸어요. 경계값이나 특이한 입력을 생각해 보세요.", "info"));
   }
   // 1단계 | 2단계 전환 (작업 28 A). 2단계를 받은 뒤에만 버튼이 보이고, 누르면 힌트 상자만 바꾼다 (새 요청 없음)

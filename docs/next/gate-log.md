@@ -122,3 +122,4 @@
 | 2026-12-13 | G28-3 | 커밋 승인(파일 9개, config.js·build/·samconfig.toml 변경 없음). 배포 증거(G28-4)는 문서만 바꾼 커밋으로 따로(사람 승인) — 화면 되돌리기는 28번 커밋 git revert 한 번 그대로. push는 사람 | git log |
 | 2026-12-13 | G28-4 | 배포(사람): b5775d5 push → CI run 49023223844 success, sam deploy "No changes to deploy"(서버 변경 없음). publish_web.sh cq-dev 7개 파일(uistate.js 포함)+CloudFront /* 무효화. https에서 A·B 정상, 375px 가로 스크롤 없음, 콘솔 오류 없음, 편집기 정상, 보안 헤더 5개·/mock/mock.js 403 유지. 마감(18:00 KST) 안에 완료 | docs/evidence/28-ui.md |
 | 2026-12-13 | 다시 동결 | 28번 끝, 발표까지 main push 금지(동결) 다시 시작. 다음: 콘솔 캡처·시연 리허설·백업 영상(새 화면 기준), 발표 자료 캡처 교체 여부 결정(사람) | docs/next/28 |
+| 2026-12-13 | G29-0 | 동결 일시 해제 두 사람(김민엽·김형겸) 동의. 마감 2026-12-13 17:00 KST. 범위: 웹 파일만(서버·템플릿·상태 머신·다른 문구 변경 없음) — 시간 초과·메모리 초과 결과에 "숨김 테스트 일부가 틀렸어요" 안내가 함께 뜨는 문제 | docs/evidence/28-ui.md |
