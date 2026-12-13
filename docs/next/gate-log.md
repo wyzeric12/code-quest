@@ -123,3 +123,5 @@
 | 2026-12-13 | G28-4 | 배포(사람): b5775d5 push → CI run 49023223844 success, sam deploy "No changes to deploy"(서버 변경 없음). publish_web.sh cq-dev 7개 파일(uistate.js 포함)+CloudFront /* 무효화. https에서 A·B 정상, 375px 가로 스크롤 없음, 콘솔 오류 없음, 편집기 정상, 보안 헤더 5개·/mock/mock.js 403 유지. 마감(18:00 KST) 안에 완료 | docs/evidence/28-ui.md |
 | 2026-12-13 | 다시 동결 | 28번 끝, 발표까지 main push 금지(동결) 다시 시작. 다음: 콘솔 캡처·시연 리허설·백업 영상(새 화면 기준), 발표 자료 캡처 교체 여부 결정(사람) | docs/next/28 |
 | 2026-12-13 | G29-0 | 동결 일시 해제 두 사람(김민엽·김형겸) 동의. 마감 2026-12-13 17:00 KST. 범위: 웹 파일만(서버·템플릿·상태 머신·다른 문구 변경 없음) — 시간 초과·메모리 초과 결과에 "숨김 테스트 일부가 틀렸어요" 안내가 함께 뜨는 문제 | docs/evidence/28-ui.md |
+| 2026-12-13 | G29-1 | 배포(사람): b1cc967 push → CI run 49071335071 success(시험·sam build·dev 배포+스모크). publish_web.sh cq-dev 7개 파일+CloudFront /* 무효화. https에서 무한 루프 제출 → 시간 초과 안내만(숨김 안내 없음), 오답 → 실패 표·힌트·1\|2단계 전환 정상(점검용 닉네임). 보안 헤더 5개·/mock/mock.js 403 유지. 마감(17:00 KST) 안에 완료 | docs/evidence/28-ui.md |
+| 2026-12-13 | 다시 동결 | 29번 끝, 발표까지 main push 금지(동결) 다시 시작 | docs/next/gate-log.md |
